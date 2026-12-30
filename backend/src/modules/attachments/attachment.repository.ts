@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Prisma, PrismaClient } from '@prisma/client';
 import type { DataClassification } from '../../shared';
-import type { AttachmentSelect, Database } from '../../db/types';
+import type { AttachmentSelect } from '../../db/types';
+import { asAttachment } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -17,37 +18,31 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class AttachmentRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The files hanging off an article.
    */
   async listForArticle(user: AuthenticatedUser, articleId: string): Promise<AttachmentSelect[]> {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('attachments')
-        .where('attachments.deleted_at', 'is', null)
-        .selectAll()
-        .where('article_id', '=', articleId)
-        .orderBy('created_at')
-        .execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.attachments.findMany({
+        where: { deleted_at: null, article_id: articleId },
+        orderBy: { created_at: 'asc' },
+      }),
     );
+
+    return rows.map(asAttachment);
   }
 
   async findById(
     user: AuthenticatedUser,
     id: string,
   ): Promise<AttachmentSelect | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('attachments')
-        .where('attachments.deleted_at', 'is', null)
-        .selectAll()
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.attachments.findFirst({ where: { deleted_at: null, id } }),
     );
 
-    return rows[0];
+    return row ? asAttachment(row) : undefined;
   }
 
   async create(
@@ -61,20 +56,29 @@ export class AttachmentRepository {
       classification: DataClassification;
     },
   ): Promise<{ id: string }> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('attachments')
-        .values({
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.attachments.create({
+        data: {
           ...values,
+          /**
+           * The size is a `bigint` column.
+           *
+           * Prisma hands a `bigint` back as a JavaScript `bigint`, and the
+           * column takes one, so the number the caller has is converted
+           * rather than left for the driver to guess at. The size is
+           * validated as an integer before it gets here, so the conversion
+           * cannot fail on a fraction.
+           */
+          size_bytes: BigInt(values.size_bytes),
           status: 'pending',
           scan_status: 'pending',
           ...createStamp(user.id),
-        })
-        .returning('id')
-        .execute(),
+        },
+        select: { id: true },
+      }),
     );
 
-    return rows[0]!;
+    return row;
   }
 
   /**
@@ -93,18 +97,14 @@ export class AttachmentRepository {
       escalate: boolean;
     },
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('attachments')
-        .set({
-          status: result.status,
-          scan_status: result.scanStatus,
-          ...(result.escalate ? { classification: 'secret' as DataClassification } : {}),
-          ...updateStamp(user.id),
-        })
-        .where('id', '=', id)
-        .execute(),
-    );
+    const data: Prisma.attachmentsUncheckedUpdateInput = {
+      status: result.status,
+      scan_status: result.scanStatus,
+      ...(result.escalate ? { classification: 'secret' as DataClassification } : {}),
+      ...updateStamp(user.id),
+    };
+
+    await withUser(this.db, user.id, (tx) => tx.attachments.updateMany({ where: { id }, data }));
   }
 
   /**
@@ -116,18 +116,14 @@ export class AttachmentRepository {
     extractedText: string,
     result: { scanStatus: 'clean' | 'flagged'; escalate: boolean },
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('attachments')
-        .set({
-          extracted_text: extractedText,
-          scan_status: result.scanStatus,
-          ...(result.escalate ? { classification: 'secret' as DataClassification } : {}),
-          ...updateStamp(user.id),
-        })
-        .where('id', '=', id)
-        .execute(),
-    );
+    const data: Prisma.attachmentsUncheckedUpdateInput = {
+      extracted_text: extractedText,
+      scan_status: result.scanStatus,
+      ...(result.escalate ? { classification: 'secret' as DataClassification } : {}),
+      ...updateStamp(user.id),
+    };
+
+    await withUser(this.db, user.id, (tx) => tx.attachments.updateMany({ where: { id }, data }));
   }
 
   /**
@@ -138,13 +134,9 @@ export class AttachmentRepository {
    * from the object bucket by the caller, before this.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('attachments')
-        .set(deleteStamp(user.id))
-        .where('id', '=', id)
-        .execute(),
-    );
+    const data: Prisma.attachmentsUncheckedUpdateInput = deleteStamp(user.id);
+
+    await withUser(this.db, user.id, (tx) => tx.attachments.updateMany({ where: { id }, data }));
   }
 
   /**
@@ -156,8 +148,8 @@ export class AttachmentRepository {
    * article it is given, rather than through an ordinary write.
    */
   async removeAllForArticle(user: AuthenticatedUser, articleId: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      sql`select app_soft_delete_attachments(${articleId})`.execute(trx),
+    await withUser(this.db, user.id, (tx) =>
+      tx.$queryRaw`select app_soft_delete_attachments(${articleId}::uuid)`,
     );
   }
 }

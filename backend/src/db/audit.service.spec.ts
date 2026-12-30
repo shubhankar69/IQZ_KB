@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { PrismaClient } from '@prisma/client';
 import { AuditService } from './audit.service';
-import type { Kysely } from 'kysely';
-import type { Database } from './types';
 import type { PinoLogger } from 'nestjs-pino';
 import { MetricsService } from '../common/metrics/metrics.service';
 
@@ -16,32 +15,46 @@ import { MetricsService } from '../common/metrics/metrics.service';
  */
 
 /**
- * A database whose insert fails.
+ * A database whose audit write fails.
+ *
+ * The two writes are told apart, because the difference between them is
+ * the rule this file guards: `create` asks for the row it wrote back,
+ * and the read policy on `audit_log` admits administrators only, so an
+ * insert that asked for the id back would fail for every caller who is
+ * not one. `createMany` asks for nothing.
  */
-function failingDatabase(): Kysely<Database> {
+function failingDatabase() {
+  const createMany = vi.fn(async () => {
+    throw new Error('the audit table is busy');
+  });
+
+  const create = vi.fn(async () => {
+    throw new Error('the audit write asked for the row back');
+  });
+
   return {
-    insertInto: () => ({
-      values: () => ({
-        execute: async () => {
-          throw new Error('the audit table is busy');
-        },
-      }),
-    }),
-  } as unknown as Kysely<Database>;
+    db: { audit_log: { createMany, create } } as unknown as PrismaClient,
+    createMany,
+    create,
+  };
 }
 
 /**
- * A database that accepts the insert.
+ * A database that accepts the write.
  */
-function workingDatabase(): Kysely<Database> {
+function workingDatabase() {
+  const createMany = vi.fn(async () => ({ count: 1 }));
+
+  const create = vi.fn(async () => ({ id: 1n }));
+
   return {
-    insertInto: () => ({
-      values: () => ({ execute: async () => undefined }),
-    }),
-  } as unknown as Kysely<Database>;
+    db: { audit_log: { createMany, create } } as unknown as PrismaClient,
+    createMany,
+    create,
+  };
 }
 
-function build(db: Kysely<Database>) {
+function build(db: PrismaClient) {
   const logger = {
     info: vi.fn(),
     warn: vi.fn(),
@@ -58,15 +71,44 @@ function build(db: Kysely<Database>) {
 
 describe('recording an action', () => {
   it('writes the row', async () => {
-    const { service } = build(workingDatabase());
+    const { service } = build(workingDatabase().db);
 
     await expect(
       service.record('actor-1', 'article.publish', 'article', 'article-1'),
     ).resolves.toBeUndefined();
   });
 
+  /**
+   * The rule: the insert does not return the row it wrote.
+   *
+   * `audit_log` has a read policy that admits administrators only, and
+   * an `INSERT ... RETURNING` applies that policy to the row it
+   * returns, so an insert that asked for the id back would fail for
+   * every caller who is not an administrator. `create` is that insert,
+   * and `createMany` is the one that asks for nothing.
+   */
+  it('writes the row without asking for it back', async () => {
+    const { db, createMany, create } = workingDatabase();
+    const { service } = build(db);
+
+    await service.record('actor-1', 'article.publish', 'article', 'article-1');
+
+    expect(createMany).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+
+    // The row is the one that was asked for.
+    expect(createMany).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actor_id: 'actor-1',
+        action: 'article.publish',
+        entity_type: 'article',
+        entity_id: 'article-1',
+      }),
+    });
+  });
+
   it('lets a failure through, because the caller may need to know', async () => {
-    const { service } = build(failingDatabase());
+    const { service } = build(failingDatabase().db);
 
     await expect(
       service.record('actor-1', 'article.publish', 'article', 'article-1'),
@@ -76,7 +118,7 @@ describe('recording an action', () => {
 
 describe('recording an action safely', () => {
   it('writes the row', async () => {
-    const { service } = build(workingDatabase());
+    const { service } = build(workingDatabase().db);
 
     const written = await service.recordSafely(
       'actor-1',
@@ -93,7 +135,7 @@ describe('recording an action safely', () => {
    * written down, so the hole in the evidence is on the record.
    */
   it('never fails the caller over it', async () => {
-    const { service } = build(failingDatabase());
+    const { service } = build(failingDatabase().db);
 
     const written = await service.recordSafely(
       'actor-1',
@@ -106,7 +148,7 @@ describe('recording an action safely', () => {
   });
 
   it('writes the failure down, with the action that was not written', async () => {
-    const { service, logger } = build(failingDatabase());
+    const { service, logger } = build(failingDatabase().db);
 
     await service.recordSafely('actor-1', 'article.publish', 'article', 'article-1');
 
@@ -119,7 +161,7 @@ describe('recording an action safely', () => {
   });
 
   it('counts the failure, so a deployment can watch it', async () => {
-    const { service, metrics } = build(failingDatabase());
+    const { service, metrics } = build(failingDatabase().db);
 
     await service.recordSafely('actor-1', 'article.publish', 'article', 'article-1');
 

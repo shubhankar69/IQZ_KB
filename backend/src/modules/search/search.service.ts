@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import {
   RANKING_PENALTIES,
   RANKING_WEIGHTS,
@@ -11,7 +11,6 @@ import {
   type SearchResponse,
   type VerificationOutcome,
 } from '../../shared';
-import type { Database } from '../../db/types';
 import { withUser } from '../../db/database';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { TagsService } from '../tags/tags.service';
@@ -46,7 +45,7 @@ interface SearchRow {
 @Injectable()
 export class SearchService {
   constructor(
-    private readonly db: Kysely<Database>,
+    private readonly db: PrismaClient,
     private readonly tags: TagsService,
     private readonly logger: SearchLoggerService,
   ) {}
@@ -109,7 +108,7 @@ export class SearchService {
       POPULARITY_MIN_IMPRESSIONS,
     );
 
-    const result = await withUser(this.db, user.id, async (trx) => {
+    const rows = await withUser(this.db, user.id, async (tx) => {
       /**
        * The trigram threshold the search runs at.
        *
@@ -118,14 +117,10 @@ export class SearchService {
        * floor is a decision of the ranking, and the ranking must not
        * depend on the database's defaults.
        */
-      await sql`select set_config('pg_trgm.similarity_threshold', ${SIGNATURE_SIMILARITY_THRESHOLD}, true)`.execute(
-        trx,
-      );
+      await tx.$executeRaw`select set_config('pg_trgm.similarity_threshold', ${SIGNATURE_SIMILARITY_THRESHOLD}, true)`;
 
-      return query.execute(trx);
+      return tx.$queryRaw<SearchRow[]>(query);
     });
-
-    const rows = result.rows as unknown as SearchRow[];
 
     const resultRows = rows.filter((row) => row.kind === 'result').map((row) => row.payload);
     const tagRows = rows.filter((row) => row.kind === 'tag').map((row) => row.payload);

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { ArticleSelect, Database } from '../../db/types';
+import { Prisma, PrismaClient } from '@prisma/client';
+import type { ArticleSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { seesEverySecret, secretScopePredicate } from '../articles/secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -39,7 +39,7 @@ export interface BrowseGroupFilter {
  */
 @Injectable()
 export class BrowseRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The shape of the knowledge base: the clients, the projects under
@@ -55,19 +55,17 @@ export class BrowseRepository {
     projects: Array<{ id: string; client_id: string; name: string }>;
     counts: Array<{ client_id: string | null; project_id: string | null; n: string | number | bigint }>;
   }> {
-    return withUser(this.db, user.id, async (trx) => {
-      const clients = await trx
-        .selectFrom('clients')
-        .where('clients.deleted_at', 'is', null)
-        .select(['id', 'slug', 'name', 'description'])
-        .orderBy('name')
-        .execute();
+    return withUser(this.db, user.id, async (tx) => {
+      const clients = await tx.clients.findMany({
+        where: { deleted_at: null },
+        select: { id: true, slug: true, name: true, description: true },
+        orderBy: { name: 'asc' },
+      });
 
-      const projects = await trx
-        .selectFrom('projects')
-        .where('projects.deleted_at', 'is', null)
-        .select(['id', 'client_id', 'name'])
-        .execute();
+      const projects = await tx.projects.findMany({
+        where: { deleted_at: null },
+        select: { id: true, client_id: true, name: true },
+      });
 
       /**
        * The counts, per group.
@@ -83,19 +81,31 @@ export class BrowseRepository {
        * counted for anybody else: a count that included an article the
        * reader cannot open would be a count of nothing.
        */
-      let countsQuery = trx
-        .selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .where('articles.status', 'in', [...BROWSE_STATUSES])
-        .select(['client_id', 'project_id'])
-        .select((eb) => eb.fn.countAll().as('n'))
-        .groupBy(['client_id', 'project_id']);
+      const where: Prisma.articlesWhereInput = {
+        deleted_at: null,
+        status: { in: [...BROWSE_STATUSES] },
+      };
 
       if (!seesEverySecret(user)) {
-        countsQuery = countsQuery.where(secretScopePredicate(user));
+        Object.assign(where, secretScopePredicate(user));
       }
 
-      const counts = await countsQuery.execute();
+      /**
+       * The aggregate comes back under `_count` rather than as a column of
+       * its own, so the row is reshaped into the shape the service above
+       * reads: the two columns that name the group, and the count.
+       */
+      const groups = await tx.articles.groupBy({
+        by: ['client_id', 'project_id'],
+        where,
+        _count: { _all: true },
+      });
+
+      const counts = groups.map((group) => ({
+        client_id: group.client_id,
+        project_id: group.project_id,
+        n: group._count._all,
+      }));
 
       return { clients, projects, counts };
     });
@@ -116,16 +126,11 @@ export class BrowseRepository {
     limit: number,
     offset: number,
   ): Promise<ArticleSelect[]> {
-    return withUser(this.db, user.id, (trx) => {
-      let query = trx
-        .selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .where('articles.status', 'in', [...BROWSE_STATUSES])
-        .selectAll()
-        .orderBy('articles.updated_at', 'desc')
-        .orderBy('articles.id', 'desc')
-        .limit(limit)
-        .offset(offset);
+    return withUser(this.db, user.id, (tx) => {
+      const where: Prisma.articlesWhereInput = {
+        deleted_at: null,
+        status: { in: [...BROWSE_STATUSES] },
+      };
 
       /**
        * The secret articles in this group are the ones this reader may
@@ -134,20 +139,24 @@ export class BrowseRepository {
        * tree either, so the tree and the group listing agree.
        */
       if (!seesEverySecret(user)) {
-        query = query.where(secretScopePredicate(user));
+        Object.assign(where, secretScopePredicate(user));
       }
 
       if (filter.projectId !== undefined) {
-        query = query.where('articles.project_id', '=', filter.projectId);
+        where.project_id = filter.projectId;
       } else if (filter.clientId !== undefined) {
-        query = query
-          .where('articles.client_id', '=', filter.clientId)
-          .where('articles.project_id', 'is', null);
+        where.client_id = filter.clientId;
+        where.project_id = null;
       } else {
-        query = query.where('articles.client_id', 'is', null);
+        where.client_id = null;
       }
 
-      return query.execute();
+      return tx.articles.findMany({
+        where,
+        orderBy: [{ updated_at: 'desc' }, { id: 'desc' }],
+        take: limit,
+        skip: offset,
+      });
     });
   }
 }

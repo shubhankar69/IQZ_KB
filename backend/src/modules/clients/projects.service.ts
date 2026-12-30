@@ -116,7 +116,7 @@ export class ProjectsService {
     id: string,
     patch: UpdateProjectDto,
   ): Promise<ProjectSummary> {
-    const update: Record<string, unknown> = {};
+    const update: Parameters<ProjectRepository['update']>[2] = {};
 
     if (patch.name !== undefined) update.name = patch.name;
     if (patch.description !== undefined) update.description = patch.description;

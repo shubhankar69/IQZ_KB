@@ -73,6 +73,28 @@ export interface ArticleSummaryRow {
 }
 
 /**
+ * The columns of an article that a summary is built from, as SQL.
+ *
+ * The summary is what most of the article reads return, and two of the
+ * queries that find them are written as raw SQL, so the columns are
+ * named in one place and both use it. Naming them here rather than in
+ * each query is what keeps the two from drifting apart.
+ */
+export const ARTICLE_SUMMARY_COLUMNS = [
+  'id',
+  'slug',
+  'title',
+  'symptom',
+  'classification',
+  'status',
+  'client_id',
+  'project_id',
+  'version_scope',
+  'published_at',
+  'updated_at',
+] as const;
+
+/**
  * A candidate for the related list, with the signals that matched it.
  *
  * The similarities come back as numbers, not as a verdict: the verdict

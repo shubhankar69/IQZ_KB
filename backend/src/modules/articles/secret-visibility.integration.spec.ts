@@ -1,17 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { Client, Pool } from 'pg';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresDialect,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  sql,
-} from 'kysely';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
-import type { Database } from '../../db/types';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
+import { withUser } from '../../db/database';
 import { ArticleRepository } from './article.repository';
 import { BrowseRepository } from '../browse/browse.repository';
 import { searchQuery } from '../search/search-query';
@@ -24,12 +18,18 @@ import type { ClassifiedQuery } from '../search/search.types';
  * about which rows come back and a rule about rows is only true if the
  * database agrees.
  *
- * Three readers are used, all of them real users in the development
- * database:
+ * Three readers are used, all of them real users, and all of them made
+ * by this suite:
  *
  *   - A curator, who discovers every secret article.
  *   - The author of a secret article, who discovers their own.
  *   - A developer who wrote none, who discovers none.
+ *
+ * The readers are written rather than borrowed, because the rule is
+ * about roles and about who wrote what: a reader picked out of whatever
+ * the database happens to hold is a reader whose role the test does not
+ * control, and a suite that passes on a development database and fails
+ * on a seeded one is a suite that is testing the database.
  *
  * The expectations are counted from the database rather than written
  * out, so the test says what it means rather than what the answer was
@@ -45,22 +45,6 @@ const appUrl = process.env.DATABASE_URL;
 const migrationUrl = process.env.DATABASE_MIGRATION_URL;
 
 const hasDatabase = Boolean(appUrl && migrationUrl);
-
-/**
- * A Kysely instance that compiles a query without a database.
- *
- * The search statement is built out of fragments and run through `pg`
- * directly, so the statement has to be compiled somewhere that is not
- * the database itself.
- */
-const compiler = new Kysely<Database>({
-  dialect: {
-    createAdapter: () => new PostgresAdapter(),
-    createDriver: () => new DummyDriver(),
-    createIntrospector: (instance) => new PostgresIntrospector(instance),
-    createQueryCompiler: () => new PostgresQueryCompiler(),
-  },
-});
 
 const weights = {
   textRank: 0.45,
@@ -83,8 +67,26 @@ const classified: ClassifiedQuery = {
   exceptionClass: null,
 };
 
+/**
+ * An id for a fixture article.
+ *
+ * The id is written rather than defaulted, and it is written to sort
+ * after every other article. The default is a random one, and another
+ * suite picks "the article with the smallest id" as the article it
+ * counts impressions against: a fixture whose id happened to be the
+ * smallest would be picked by that suite and then taken away from it
+ * in the middle of its own test.
+ *
+ * `ff` is the largest a uuid can begin with, so an id that begins with
+ * it is never the smallest one.
+ */
+function fixtureId(): string {
+  return `ff${randomBytes(15).toString('hex')}`;
+}
+
 describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
-  let db: Kysely<Database>;
+  let db: PrismaClient;
+  let pool: Pool;
   let admin: Client;
 
   let curator: AuthenticatedUser;
@@ -116,84 +118,179 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
   let clientSecrets: number;
   let clientAuthorSecrets: number;
 
+  /**
+   * The rows this suite wrote.
+   *
+   * They are removed again in `afterAll`, so a run leaves the database
+   * as it found it and the next run starts from the same place.
+   */
+  const createdUserIds: string[] = [];
+  const createdArticleSlugs: string[] = [];
+  let createdClientId: string | null = null;
+
   beforeAll(async () => {
-    db = new Kysely<Database>({
-      dialect: new PostgresDialect({ pool: new Pool({ connectionString: appUrl }) }),
-    });
+    /**
+     * The application client.
+     *
+     * It is the application role, not the migration one, so that Row
+     * Level Security applies to every query it makes. The policies are
+     * the thing under test, so the connection that runs them has to be
+     * the one that is subject to them.
+     */
+    pool = new Pool({ connectionString: appUrl });
+    db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     admin = new Client({ connectionString: migrationUrl });
     await admin.connect();
 
     /**
-     * A curator, a developer who wrote a secret article, and a developer
-     * who wrote none.
+     * The turn of the article suites.
      *
-     * The roles come from the database rather than being asserted here,
-     * because the row level security policies read the role from the
-     * user's row, and a test that claimed a role the row does not have
-     * would be testing a reader that does not exist.
+     * This suite writes articles and counts articles, and so does the
+     * share link suite, and the two run at the same time. A suite that
+     * writes while the other one counts would count a number the other
+     * one is about to change. The lock is held for the length of the
+     * suite, so the two suites take turns: one writes and counts, and
+     * the other waits.
      */
-    const editor = await admin.query(
-      "select id, email from users where role = 'editor' and deleted_at is null order by email limit 1",
+    await admin.query("select pg_advisory_lock(hashtext('iqz-article-fixtures'))");
+
+    /**
+     * A suffix that is unique to this run.
+     *
+     * The `keycloak_sub` and the `email` of a user are both unique, so
+     * two suites running at the same moment would collide on them
+     * without one.
+     */
+    const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    /**
+     * The client the fixtures live in.
+     *
+     * A client of this suite's own, rather than one of the seed's, so
+     * that the counts of the client are the counts of this suite's
+     * articles and nothing else: another suite writing an article of
+     * the same client would change what this suite expects.
+     */
+    const client = await admin.query(
+      `insert into clients (slug, name, description)
+       values ($1, $2, 'The client of the secret visibility suite')
+       returning id`,
+      [`fixture-visibility-${suffix}`, 'Fixture Visibility Client'],
     );
 
-    const authorRow = await admin.query(`
-      select u.id, u.email, a.client_id
-      from users u
-      join articles a on a.created_by = u.id
-      where u.role = 'developer'
-        and u.deleted_at is null
-        and a.classification = 'secret'
-        and a.status in ('published', 'outdated')
-        and a.deleted_at is null
-        and a.client_id is not null
-      order by u.email
-      limit 1
-    `);
+    clientId = client.rows[0].id;
+    createdClientId = clientId;
 
-    const outsiderRow = await admin.query(`
-      select u.id, u.email
-      from users u
-      where u.role = 'developer'
-        and u.deleted_at is null
-        and not exists (
-          select 1 from articles a
-          where a.created_by = u.id
-            and a.classification = 'secret'
-            and a.status in ('published', 'outdated')
-            and a.deleted_at is null
-        )
-      order by u.email
-      limit 1
-    `);
+    /**
+     * A user of a given role.
+     *
+     * The rows are written as the superuser, which is the only way to
+     * write a user of a given role: the application role may not write
+     * one at all. The role is the point of the fixture, because the row
+     * level security policies read the role from the user's row, and a
+     * test that claimed a role the row does not have would be testing a
+     * reader that does not exist.
+     */
+    const createUser = async (name: string, role: string, displayName: string) => {
+      const inserted = await admin.query(
+        `insert into users (keycloak_sub, email, display_name, role)
+         values ($1, $2, $3, $4)
+         returning id, email, keycloak_sub`,
+        [`fixture-${name}-${suffix}`, `fixture-${name}-${suffix}@iqz.test`, displayName, role],
+      );
+
+      createdUserIds.push(inserted.rows[0].id);
+
+      return inserted.rows[0] as { id: string; email: string; keycloak_sub: string };
+    };
+
+    /**
+     * A curator, a developer who wrote a secret article, and a developer
+     * who wrote none.
+     */
+    const curatorRow = await createUser('curator', 'editor', 'Fixture Curator');
+    const authorRow = await createUser('author', 'developer', 'Fixture Author');
+    const outsiderRow = await createUser('outsider', 'developer', 'Fixture Outsider');
+
+    /**
+     * The grants on the client.
+     *
+     * The author and the outsider are both granted the client, so that
+     * the client's ordinary articles are discoverable to both of them.
+     * The expectation of the search is the number of the client's
+     * ordinary articles, and a reader who may not read the client finds
+     * none of them: the grant is what makes the secret articles the
+     * only difference between the two readers rather than the client's
+     * articles as well.
+     */
+    for (const userId of [authorRow.id, outsiderRow.id]) {
+      await admin.query(
+        `insert into user_client_access (user_id, client_id, source)
+         values ($1, $2, 'manual')`,
+        [userId, clientId],
+      );
+    }
+
+    /**
+     * The secret article the author wrote.
+     *
+     * It is the article that makes the author an author: without one,
+     * the author and the outsider would be the same reader. Its slug is
+     * unique to this run, because the slug of an article that is not
+     * deleted is unique as well.
+     */
+    const slug = `fixture-secret-article-${suffix}`;
+
+    createdArticleSlugs.push(slug);
+
+    await admin.query(
+      `insert into articles (id, slug, title, symptom, error_signature, root_cause,
+         solution_md, code_text, classification, status, client_id, created_by,
+         published_by, published_at)
+       values ($1::uuid, $2, $3, '', '', '', '', '', 'secret', 'published', $4, $5, $5, now())`,
+      [fixtureId(), slug, 'A Secret Article Of This Suite', clientId, authorRow.id],
+    );
 
     curator = {
-      id: editor.rows[0].id,
-      keycloakSub: 'test',
-      email: editor.rows[0].email,
+      id: curatorRow.id,
+      keycloakSub: curatorRow.keycloak_sub,
+      email: curatorRow.email,
       displayName: 'Editor',
       role: 'editor',
       clientIds: [],
     };
 
     author = {
-      id: authorRow.rows[0].id,
-      keycloakSub: 'test',
-      email: authorRow.rows[0].email,
+      id: authorRow.id,
+      keycloakSub: authorRow.keycloak_sub,
+      email: authorRow.email,
       displayName: 'Author',
       role: 'developer',
       clientIds: [],
     };
 
     outsider = {
-      id: outsiderRow.rows[0].id,
-      keycloakSub: 'test',
-      email: outsiderRow.rows[0].email,
+      id: outsiderRow.id,
+      keycloakSub: outsiderRow.keycloak_sub,
+      email: outsiderRow.email,
       displayName: 'Outsider',
       role: 'developer',
       clientIds: [],
     };
 
+    /**
+     * The counts, taken after the fixtures are in place.
+     *
+     * The article this suite wrote is one of the secret articles, so it
+     * is counted here as it is counted in the tree and in the search.
+     * Counting before it was written would compare the tree against a
+     * number that no longer describes the tree.
+     *
+     * The counts hold for the length of the suite because the suite
+     * holds the lock on the article fixtures: no other suite writes an
+     * article while this one is counting them.
+     */
     const counted = await admin.query(`
       select
         count(*) filter (where classification <> 'secret')::int as ordinary,
@@ -217,8 +314,6 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
 
     authorSecrets = mine.rows[0].n;
 
-    clientId = authorRow.rows[0].client_id;
-
     const clientCounted = await admin.query(
       `select
          count(*) filter (where classification <> 'secret')::int as ordinary,
@@ -237,7 +332,41 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
   });
 
   afterAll(async () => {
-    await db.destroy();
+    /**
+     * The rows this suite wrote, removed again.
+     *
+     * The client goes first: another suite picks a client out of the
+     * database and filters a search by it, and a client that holds no
+     * articles is a client whose search finds nothing. The articles go
+     * next, because they point at the users, and the grants go with the
+     * users. The cleanup is done as the superuser, which is the only
+     * role that may remove them: the application role may not write a
+     * user at all.
+     */
+    if (createdClientId) {
+      await admin.query('delete from clients where id = $1::uuid', [createdClientId]);
+    }
+
+    if (createdArticleSlugs.length > 0) {
+      await admin.query('delete from articles where slug = any($1::text[])', [
+        createdArticleSlugs,
+      ]);
+    }
+
+    if (createdUserIds.length > 0) {
+      await admin.query('delete from user_client_access where user_id = any($1::uuid[])', [
+        createdUserIds,
+      ]);
+      await admin.query('delete from users where id = any($1::uuid[])', [createdUserIds]);
+    }
+
+    /**
+     * The turn of the article suites, given back.
+     */
+    await admin.query("select pg_advisory_unlock(hashtext('iqz-article-fixtures'))");
+
+    await db.$disconnect();
+    await pool.end();
     await admin.end();
   });
 
@@ -382,9 +511,14 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
    * the session, because that is how the search runs in production: the
    * row level security policies decide what it may read, and the
    * discovery rule decides what it may find.
+   *
+   * The statement is the one the search service sends, and it is a
+   * `Prisma.Sql`: a fragment with its parameters beside it. It is run
+   * through the same transaction helper the repositories use, so the
+   * identity is set on the connection the statement runs on.
    */
   async function searchTotal(reader: AuthenticatedUser): Promise<number> {
-    const compiled = searchQuery(
+    const query = searchQuery(
       classified,
       reader,
       { clientId },
@@ -395,14 +529,12 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
       penalties,
       548,
       5,
-    ).compile(compiler);
+    );
 
-    const result = await db.transaction().execute(async (trx) => {
-      await sql`select set_config('app.user_id', ${reader.id}, true)`.execute(trx);
-      return trx.executeQuery(compiled);
-    });
+    const rows = await withUser(db, reader.id, (tx) =>
+      tx.$queryRaw<Array<{ kind: string; payload: { total?: number } }>>`${query}`,
+    );
 
-    const rows = result.rows as Array<{ kind: string; payload: { total?: number } }>;
     const total = rows.find((row) => row.kind === 'total');
 
     return Number(total?.payload.total ?? 0);

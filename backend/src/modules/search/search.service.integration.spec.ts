@@ -1,9 +1,9 @@
 import { fakeLogger, fakeMetrics } from '../../common/testing/log-doubles';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, Pool } from 'pg';
-import { Kysely, PostgresDialect } from 'kysely';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
-import type { Database } from '../../db/types';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { ArticleTagRepository } from '../tags/article-tag.repository';
 import { TagRepository } from '../tags/tag.repository';
@@ -31,17 +31,29 @@ const migrationUrl = process.env.DATABASE_MIGRATION_URL;
 const hasDatabase = Boolean(appUrl && migrationUrl);
 
 describe.skipIf(!hasDatabase)('the search service against a database', () => {
-  let db: Kysely<Database>;
+  let db: PrismaClient;
+  let pool: Pool;
   let admin: Client;
   let user: AuthenticatedUser;
 
   beforeAll(async () => {
-    db = new Kysely<Database>({
-      dialect: new PostgresDialect({ pool: new Pool({ connectionString: appUrl }) }),
-    });
+    pool = new Pool({ connectionString: appUrl });
+    db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     admin = new Client({ connectionString: migrationUrl });
     await admin.connect();
+
+    /**
+     * The turn of the article suites.
+     *
+     * This suite writes an article and the secret visibility suite
+     * counts the articles of the database, and the two run at the same
+     * time. A suite that writes while the other one counts would count
+     * a number the other one is about to change. The lock is held for
+     * the length of the suite, so the suites that write articles take
+     * turns.
+     */
+    await admin.query("select pg_advisory_lock(hashtext('iqz-article-fixtures'))");
 
     const admins = await admin.query(
       "select id, email from users where role = 'admin' and deleted_at is null limit 1",
@@ -55,6 +67,40 @@ describe.skipIf(!hasDatabase)('the search service against a database', () => {
       role: 'admin',
       clientIds: [],
     };
+
+    /**
+     * An outdated article of this suite's own.
+     *
+     * The filter that finds the outdated articles is a rule about the
+     * lifecycle, and a rule that is only exercised when the database
+     * happens to hold an outdated article is a rule that is not exercised
+     * at all. The seeded articles are all published, so the article is
+     * written here.
+     */
+    await admin.query(
+      `insert into articles (slug, title, symptom, error_signature, root_cause,
+         solution_md, code_text, classification, status, created_by)
+       values ($1, $2, '', '', '', '', '', 'client_internal', 'outdated', $3)`,
+      [`an-outdated-article-${Date.now()}`, 'An Outdated Article', user.id],
+    );
+  });
+
+  afterAll(async () => {
+    await admin.query("delete from articles where slug like 'an-outdated-article-%'");
+
+    /**
+     * The turn of the article suites, given back.
+     *
+     * The connection is closed as well, because the lock belongs to the
+     * session: a session left open would hold the lock for as long as
+     * the worker lived, and the next suite to ask for it would wait for
+     * a turn that never came.
+     */
+    await admin.query("select pg_advisory_unlock(hashtext('iqz-article-fixtures'))");
+    await admin.end();
+
+    await db.$disconnect();
+    await pool.end();
   });
 
   it('answers a search with the shape the API promises', async () => {

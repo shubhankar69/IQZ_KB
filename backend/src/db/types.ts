@@ -1,332 +1,156 @@
-import type {
-  ArticleStatus,
-  DataClassification,
-  Role,
-  TagKind,
-  VerificationOutcome,
-} from '../shared';
-import type { Generated, Selectable } from 'kysely';
+import type { Prisma } from '@prisma/client';
+import type { DataClassification, Role } from '../shared';
 
 /**
- * Row types.
+ * The row types.
  *
- * Columns with a database default are declared `Generated<T>`. Without it
- * Kysely treats every column as a required insert key, and an insert that
- * omits `id` or `created_at` fails to type-check.
+ * Prisma generates the shape of every table, so there is no second
+ * description of the schema to keep in step with the first. What is left
+ * here are the names the code above the repository layer already uses,
+ * pointed at Prisma's generated types.
  *
- * `Generated<T>` means: insert may omit it, update may set it, select
- * returns `T`.
+ * A row is the model with its relations left out. Prisma's default
+ * selection returns the columns and nothing else, which is what a
+ * repository returns and what the mappers above it expect.
  *
- * That last part is why every table also has a `Select` alias below: a
- * row that came *out* of the database has every column, so it is read as
- * `Selectable<Row>` rather than `Row`. The two are different types, and
- * confusing them is how a repository ends up claiming a column might be
- * missing when it cannot be.
+ * The two `tsvector` columns on `articles` are not in any of these. Prisma
+ * cannot represent the type, so it leaves them out of the payload, and
+ * the only code that reads them reads them through raw SQL.
  */
+
+type Row<T> = T extends { scalars: infer S } ? S : never;
 
 /**
- * The audit columns every table carries.
+ * The columns that are plain text in the database but a closed set in
+ * the application.
  *
- * Every table in the system has the same six: when the row was written
- * and by whom, when it was last changed and by whom, and when it was
- * deleted and by whom. They are declared once here and mixed into every
- * row type, so a table cannot grow one without the others.
+ * Some of the columns are `text` rather than an enum, because the
+ * database is not the only writer of them: a role is asserted by the
+ * identity provider, and a scan status is written by whatever scanned
+ * the file. Prisma types a text column as `string`, which is wider than
+ * the application allows.
  *
- * `deleted_at` and `deleted_by` are null for a row that is still there.
- * A row that has been deleted is kept, stamped, and hidden from every
- * read by the Row Level Security policies.
+ * The narrowing is here, once, rather than at every place that reads
+ * them. Where the database carries a CHECK constraint the narrowing is
+ * the database's promise, not a guess.
  */
-interface AuditColumns {
-  created_at: Generated<Date>;
-  created_by: string | null;
-  updated_at: Generated<Date>;
-  updated_by: string | null;
-  deleted_at: Date | null;
-  deleted_by: string | null;
-}
+type Narrowed<Row, Overrides> = Omit<Row, keyof Overrides> & Overrides;
 
-interface UserRow extends AuditColumns {
-  id: Generated<string>;
-  keycloak_sub: string;
-  email: string;
-  display_name: string;
-  role: Generated<Role>;
-  /**
-   * The role the identity provider asserted. Written by the auth service on
-   * every resolve.
-   */
-  identity_role: Generated<Role | null>;
-  /**
-   * A role pinned by an administrator. Null for everyone, in which case the
-   * role comes from the identity provider's token.
-   */
-  role_override: Generated<Role | null>;
-  is_active: Generated<boolean>;
-}
+/**
+ * The user's roles.
+ *
+ * `identity_role` and `role_override` carry a CHECK constraint that
+ * admits only the four roles. `role` is written only by the application,
+ * and it is one of the four for every row the application has written.
+ */
+export type UserSelect = Narrowed<
+  UserRow,
+  {
+    role: Role;
+    identity_role: Role | null;
+    role_override: Role | null;
+  }
+>;
 
-interface ClientRow extends AuditColumns {
-  id: Generated<string>;
-  slug: string;
-  name: string;
-  description: Generated<string>;
-  is_active: Generated<boolean>;
-}
+/** The user row, as the database hands it back. */
+export type UserRow = Row<Prisma.$usersPayload>;
 
-interface ProjectRow extends AuditColumns {
-  id: Generated<string>;
-  client_id: string;
-  slug: string;
-  name: string;
-  description: Generated<string>;
-  repo_url: string | null;
-  tech_stack: Generated<string[]>;
-  status: Generated<string>;
-}
-
-interface UserClientAccessRow extends AuditColumns {
-  /**
-   * The user the grant is for.
-   *
-   * The one table where the subject of a row and the actor who made it
-   * are different people: an administrator grants a client to a user, so
-   * `created_by` is the administrator and this is the user.
-   */
-  user_id: string;
-  client_id: string;
-  /** 'keycloak' grants are reconciled from identity-provider groups. */
-  source: Generated<'keycloak' | 'manual'>;
-}
-
-export interface ArticleRow extends AuditColumns {
-  id: Generated<string>;
-  /** The author. An article cannot exist without one. */
-  created_by: string;
-  slug: string;
-  title: string;
-  symptom: Generated<string>;
-  error_signature: Generated<string>;
-  error_fingerprint: string | null;
-  /**
-   * The informative line of the error signature.
-   *
-   * A generated column: the database derives it from the signature, so
-   * there is one rule for it rather than two. It is never written, which
-   * is what `Generated` says to the query builder.
-   */
-  error_fragment: Generated<string>;
-  root_cause: Generated<string>;
-  solution_md: Generated<string>;
-  code_text: Generated<string>;
-  classification: Generated<DataClassification>;
-  client_id: string | null;
-  project_id: string | null;
-  version_scope: string | null;
-  status: Generated<ArticleStatus>;
-  duplicate_of_id: string | null;
-  superseded_by_id: string | null;
-  published_by: string | null;
-  published_at: Date | null;
-  view_count: Generated<number>;
-  /**
-   * How many searches have shown this article, and how many of those
-   * were clicked. They are counters on the article because the search
-   * ranks by them, and a search that had to count them would cost more
-   * the more searches anybody had run.
-   */
-  impression_count: Generated<number>;
-  click_count: Generated<number>;
-}
-
-interface CodeBlockRow extends AuditColumns {
-  id: Generated<string>;
-  article_id: string;
-  position: number;
-  language: Generated<string>;
-  content: string;
-  content_hash: string;
-}
-
-interface AttachmentRow extends AuditColumns {
-  id: Generated<string>;
-  /** The uploader. */
-  created_by: string;
-  article_id: string;
-  filename: string;
-  mime_type: string;
-  size_bytes: string | number;
-  storage_key: string;
-  checksum: string | null;
-  extracted_text: Generated<string>;
-  classification: Generated<DataClassification>;
-  scan_status: Generated<'pending' | 'clean' | 'flagged' | 'blocked'>;
-  status: Generated<'pending' | 'ready' | 'failed'>;
-}
-
-interface VerificationRow extends AuditColumns {
-  id: Generated<string>;
-  /** The developer who reported on the fix. */
-  created_by: string;
-  article_id: string;
-  outcome: VerificationOutcome;
-  note: Generated<string>;
-}
-
-interface CommentRow extends AuditColumns {
-  id: Generated<string>;
-  /** The developer who wrote the comment. */
-  created_by: string;
-  article_id: string;
-  parent_id: string | null;
-  body_md: string;
-}
-
-interface RevisionRow extends AuditColumns {
-  id: Generated<string>;
-  /** The developer who wrote this revision. */
-  created_by: string;
-  article_id: string;
-  revision: number;
-  snapshot: Record<string, unknown>;
-  edit_summary: Generated<string>;
-}
-
-interface BookmarkRow extends AuditColumns {
-  /** The developer the bookmark belongs to. */
-  created_by: string;
-  article_id: string;
-}
-
-interface TagRow extends AuditColumns {
-  id: Generated<string>;
-  slug: string;
-  display_name: string;
-  kind: Generated<TagKind>;
-  is_canonical: Generated<boolean>;
-}
-
-interface TagAliasRow extends AuditColumns {
-  /**
-   * The name that was merged away, recorded as a slug.
-   *
-   * Not a reference to the tag row it used to be: the merge deletes that
-   * row, and an alias that goes with it records nothing.
-   */
-  alias_slug: string;
-  canonical_tag_id: string;
-}
-
-interface TagSimilarityIgnoreRow extends AuditColumns {
-  /** The free-form tag that resembles the curated one. */
-  tag_id: string;
-  /** The curated tag it resembles. */
-  canonical_tag_id: string;
-}
-
-interface ArticleTagRow extends AuditColumns {
-  article_id: string;
-  tag_id: string;
-  source: Generated<'author' | 'auto_extracted' | 'suggested'>;
-}
-
-interface SearchQueryRow extends AuditColumns {
-  id: Generated<string>;
-  created_by: string | null;
-  raw_query: string;
-  normalized_query: string;
-  query_kind: Generated<'text' | 'stack_trace' | 'error_code'>;
-  filters: Generated<Record<string, unknown>>;
-  result_count: Generated<number>;
-}
-
-interface ImpressionRow extends AuditColumns {
-  query_id: string;
-  article_id: string;
-  position: number;
-  clicked: Generated<boolean>;
+/**
+ * The user row, with its roles as the roles the application knows.
+ *
+ * This is where the promise is taken. The roles are narrowed once, at
+ * the boundary between the database and the application, rather than at
+ * every place that reads them: the two columns that the identity
+ * provider can write carry a CHECK constraint, and the third is written
+ * by the application itself.
+ */
+export function asUser(row: UserRow): UserSelect {
+  return {
+    ...row,
+    role: row.role as Role,
+    identity_role: row.identity_role as Role | null,
+    role_override: row.role_override as Role | null,
+  };
 }
 
 /**
- * A reader opening an article.
+ * The states an attachment can be in.
  *
- * The row is a record of an arrival, not of a change: reading an article
- * does not alter it. The hour it falls in is what keeps the count honest.
- * One reader counts once an hour, however many times the page is reloaded.
+ * Neither column carries a CHECK constraint; they are written by the
+ * uploader and by whatever scanned the file.
  */
-interface ArticleViewRow extends AuditColumns {
-  id: Generated<string>;
-  article_id: string;
-  /** The reader. */
-  user_id: string;
-  /** The hour the view falls in. */
-  viewed_hour: Generated<Date>;
-}
+export type AttachmentSelect = Narrowed<
+  AttachmentRow,
+  {
+    scan_status: 'pending' | 'clean' | 'flagged' | 'blocked';
+    status: 'pending' | 'ready' | 'failed';
+  }
+>;
+
+/** The attachment row, as the database hands it back. */
+export type AttachmentRow = Row<Prisma.$attachmentsPayload>;
 
 /**
- * A share link for a secret article.
- *
- * The row is the link's authority minus the token: the token itself is
- * never stored, only its SHA-256, so a read of this table does not hand
- * anybody a working link. A revoked link is a soft-deleted row, the same
- * shape a revoked grant has.
+ * The attachment row, with its states as the states the application
+ * knows.
  */
-interface ArticleShareLinkRow extends AuditColumns {
-  id: Generated<string>;
-  article_id: string;
-  /** SHA-256 of the token, in hex. */
-  token_hash: string;
+export function asAttachment(row: AttachmentRow): AttachmentSelect {
+  return {
+    ...row,
+    scan_status: row.scan_status as AttachmentSelect['scan_status'],
+    status: row.status as AttachmentSelect['status'],
+  };
 }
+
+/** Where a grant came from. */
+export type UserClientAccessSelect = Narrowed<
+  Row<Prisma.$user_client_accessPayload>,
+  { source: 'keycloak' | 'manual' }
+>;
+
+export type ClientSelect = Row<Prisma.$clientsPayload>;
+export type ProjectSelect = Row<Prisma.$projectsPayload>;
+export type ArticleSelect = Row<Prisma.$articlesPayload>;
+export type ArticleShareLinkSelect = Row<Prisma.$article_share_linksPayload>;
+export type CommentSelect = Row<Prisma.$commentsPayload>;
+export type TagSelect = Row<Prisma.$tagsPayload>;
+export type SearchQuerySelect = Row<Prisma.$search_queriesPayload>;
+export type CodeBlockSelect = Row<Prisma.$article_code_blocksPayload>;
+export type RevisionSelect = Row<Prisma.$article_revisionsPayload>;
+export type VerificationSelect = Row<Prisma.$verificationsPayload>;
+export type BookmarkSelect = Row<Prisma.$bookmarksPayload>;
+export type ArticleViewSelect = Row<Prisma.$article_viewsPayload>;
+export type ArticleTagSelect = Row<Prisma.$article_tagsPayload>;
+export type ArticleImpressionSelect = Row<Prisma.$article_impressionsPayload>;
+export type TagAliasSelect = Row<Prisma.$tag_aliasesPayload>;
+export type TagSimilarityIgnoreSelect = Row<Prisma.$tag_similarity_ignoresPayload>;
+export type AuditLogSelect = Row<Prisma.$audit_logPayload>;
 
 /**
- * The audit log.
+ * The article row, as the code writes it.
  *
- * The one table that does not carry the audit columns: a log row is an
- * immutable record of something that happened, and the database refuses to
- * update or delete one. "When was this last changed" has no answer.
+ * The columns the database fills in are not required, and the ones the
+ * caller must supply are. Prisma says the same thing with its own
+ * types, and those are used where a write is described.
  */
-interface AuditLogRow {
-  id: Generated<string>;
-  actor_id: string | null;
-  action: string;
-  entity_type: string;
-  entity_id: string | null;
-  meta: Generated<Record<string, unknown>>;
-  created_at: Generated<Date>;
-}
-
-export interface Database {
-  users: UserRow;
-  clients: ClientRow;
-  projects: ProjectRow;
-  user_client_access: UserClientAccessRow;
-  articles: ArticleRow;
-  article_code_blocks: CodeBlockRow;
-  attachments: AttachmentRow;
-  verifications: VerificationRow;
-  comments: CommentRow;
-  article_revisions: RevisionRow;
-  bookmarks: BookmarkRow;
-  tags: TagRow;
-  tag_aliases: TagAliasRow;
-  tag_similarity_ignores: TagSimilarityIgnoreRow;
-  article_tags: ArticleTagRow;
-  search_queries: SearchQueryRow;
-  article_impressions: ImpressionRow;
-  article_views: ArticleViewRow;
-  article_share_links: ArticleShareLinkRow;
-  audit_log: AuditLogRow;
-}
+export type ArticleRow = ArticleSelect;
 
 /**
- * Rows as they come back from a select.
+ * What a caller may write.
  *
- * Every column is present, so `Generated<T>` resolves to `T`.
+ * The unchecked variant, because a repository writes rows and not
+ * relations: it names `client_id` rather than a nested `clients` object.
  */
-export type UserSelect = Selectable<UserRow>;
-export type ClientSelect = Selectable<ClientRow>;
-export type ProjectSelect = Selectable<ProjectRow>;
-export type ArticleSelect = Selectable<ArticleRow>;
-export type ArticleShareLinkSelect = Selectable<ArticleShareLinkRow>;
-export type AttachmentSelect = Selectable<AttachmentRow>;
-export type CommentSelect = Selectable<CommentRow>;
-export type TagSelect = Selectable<TagRow>;
-export type SearchQuerySelect = Selectable<SearchQueryRow>;
+export type ArticleInsert = Prisma.articlesUncheckedCreateInput;
+
+/** What a caller may change. */
+export type ArticleUpdate = Prisma.articlesUncheckedUpdateInput;
+
+/**
+ * The classification of a row.
+ *
+ * It is an enum in the database, so Prisma knows it, but the shared
+ * package is where the application keeps its vocabulary and the two have
+ * to be the same one.
+ */
+export type Classification = DataClassification;

@@ -1379,42 +1379,6 @@
       "is_nullable": "YES"
     },
     {
-      "table_name": "knex_migrations",
-      "column_name": "batch",
-      "data_type": "integer",
-      "is_nullable": "YES"
-    },
-    {
-      "table_name": "knex_migrations",
-      "column_name": "id",
-      "data_type": "integer",
-      "is_nullable": "NO"
-    },
-    {
-      "table_name": "knex_migrations",
-      "column_name": "migration_time",
-      "data_type": "timestamp with time zone",
-      "is_nullable": "YES"
-    },
-    {
-      "table_name": "knex_migrations",
-      "column_name": "name",
-      "data_type": "character varying",
-      "is_nullable": "YES"
-    },
-    {
-      "table_name": "knex_migrations_lock",
-      "column_name": "index",
-      "data_type": "integer",
-      "is_nullable": "NO"
-    },
-    {
-      "table_name": "knex_migrations_lock",
-      "column_name": "is_locked",
-      "data_type": "integer",
-      "is_nullable": "YES"
-    },
-    {
       "table_name": "projects",
       "column_name": "client_id",
       "data_type": "uuid",
@@ -1981,14 +1945,6 @@
       "rls_enabled": true
     },
     {
-      "table": "knex_migrations",
-      "rls_enabled": false
-    },
-    {
-      "table": "knex_migrations_lock",
-      "rls_enabled": false
-    },
-    {
       "table": "projects",
       "rls_enabled": true
     },
@@ -2019,6 +1975,1306 @@
     {
       "table": "verifications",
       "rls_enabled": true
+    }
+  ],
+  "indexes": [
+    {
+      "tablename": "article_code_blocks",
+      "indexname": "article_code_blocks_article_id_position_unique",
+      "indexdef": "CREATE UNIQUE INDEX article_code_blocks_article_id_position_unique ON public.article_code_blocks USING btree (article_id, \"position\")"
+    },
+    {
+      "tablename": "article_code_blocks",
+      "indexname": "article_code_blocks_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_code_blocks_pkey ON public.article_code_blocks USING btree (id)"
+    },
+    {
+      "tablename": "article_impressions",
+      "indexname": "article_impressions_created_at_idx",
+      "indexdef": "CREATE INDEX article_impressions_created_at_idx ON public.article_impressions USING btree (created_at)"
+    },
+    {
+      "tablename": "article_impressions",
+      "indexname": "article_impressions_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_impressions_pkey ON public.article_impressions USING btree (query_id, article_id)"
+    },
+    {
+      "tablename": "article_revisions",
+      "indexname": "article_revisions_article_id_revision_unique",
+      "indexdef": "CREATE UNIQUE INDEX article_revisions_article_id_revision_unique ON public.article_revisions USING btree (article_id, revision)"
+    },
+    {
+      "tablename": "article_revisions",
+      "indexname": "article_revisions_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_revisions_pkey ON public.article_revisions USING btree (id)"
+    },
+    {
+      "tablename": "article_share_links",
+      "indexname": "article_share_links_article",
+      "indexdef": "CREATE INDEX article_share_links_article ON public.article_share_links USING btree (article_id)"
+    },
+    {
+      "tablename": "article_share_links",
+      "indexname": "article_share_links_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_share_links_pkey ON public.article_share_links USING btree (id)"
+    },
+    {
+      "tablename": "article_share_links",
+      "indexname": "article_share_links_token_hash_key",
+      "indexdef": "CREATE UNIQUE INDEX article_share_links_token_hash_key ON public.article_share_links USING btree (token_hash)"
+    },
+    {
+      "tablename": "article_tags",
+      "indexname": "article_tags_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_tags_pkey ON public.article_tags USING btree (article_id, tag_id)"
+    },
+    {
+      "tablename": "article_tags",
+      "indexname": "article_tags_tag_id_index",
+      "indexdef": "CREATE INDEX article_tags_tag_id_index ON public.article_tags USING btree (tag_id)"
+    },
+    {
+      "tablename": "article_tags",
+      "indexname": "article_tags_tag_idx",
+      "indexdef": "CREATE INDEX article_tags_tag_idx ON public.article_tags USING btree (tag_id)"
+    },
+    {
+      "tablename": "article_views",
+      "indexname": "article_views_article",
+      "indexdef": "CREATE INDEX article_views_article ON public.article_views USING btree (article_id)"
+    },
+    {
+      "tablename": "article_views",
+      "indexname": "article_views_once_an_hour",
+      "indexdef": "CREATE UNIQUE INDEX article_views_once_an_hour ON public.article_views USING btree (article_id, user_id, viewed_hour)"
+    },
+    {
+      "tablename": "article_views",
+      "indexname": "article_views_pkey",
+      "indexdef": "CREATE UNIQUE INDEX article_views_pkey ON public.article_views USING btree (id)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_client_id_index",
+      "indexdef": "CREATE INDEX articles_client_id_index ON public.articles USING btree (client_id)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_code_tsv_idx",
+      "indexdef": "CREATE INDEX articles_code_tsv_idx ON public.articles USING gin (code_tsv)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_error_fingerprint_index",
+      "indexdef": "CREATE INDEX articles_error_fingerprint_index ON public.articles USING btree (error_fingerprint)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_errsig_trgm_idx",
+      "indexdef": "CREATE INDEX articles_errsig_trgm_idx ON public.articles USING gin (error_signature gin_trgm_ops)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_fingerprint_idx",
+      "indexdef": "CREATE INDEX articles_fingerprint_idx ON public.articles USING btree (error_fingerprint) WHERE (error_fingerprint IS NOT NULL)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_fragment_trgm_idx",
+      "indexdef": "CREATE INDEX articles_fragment_trgm_idx ON public.articles USING gin (error_fragment gin_trgm_ops)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_pkey",
+      "indexdef": "CREATE UNIQUE INDEX articles_pkey ON public.articles USING btree (id)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_project_id_index",
+      "indexdef": "CREATE INDEX articles_project_id_index ON public.articles USING btree (project_id)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_prose_tsv_idx",
+      "indexdef": "CREATE INDEX articles_prose_tsv_idx ON public.articles USING gin (prose_tsv)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_published_client_idx",
+      "indexdef": "CREATE INDEX articles_published_client_idx ON public.articles USING btree (client_id) WHERE (status = 'published'::article_status)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_published_project_idx",
+      "indexdef": "CREATE INDEX articles_published_project_idx ON public.articles USING btree (project_id) WHERE (status = 'published'::article_status)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_slug_unique",
+      "indexdef": "CREATE UNIQUE INDEX articles_slug_unique ON public.articles USING btree (slug) WHERE (deleted_at IS NULL)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_status_index",
+      "indexdef": "CREATE INDEX articles_status_index ON public.articles USING btree (status)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_status_updated_idx",
+      "indexdef": "CREATE INDEX articles_status_updated_idx ON public.articles USING btree (status, updated_at DESC)"
+    },
+    {
+      "tablename": "articles",
+      "indexname": "articles_title_trgm_idx",
+      "indexdef": "CREATE INDEX articles_title_trgm_idx ON public.articles USING gin (title gin_trgm_ops)"
+    },
+    {
+      "tablename": "attachments",
+      "indexname": "attachments_article_id_index",
+      "indexdef": "CREATE INDEX attachments_article_id_index ON public.attachments USING btree (article_id)"
+    },
+    {
+      "tablename": "attachments",
+      "indexname": "attachments_pkey",
+      "indexdef": "CREATE UNIQUE INDEX attachments_pkey ON public.attachments USING btree (id)"
+    },
+    {
+      "tablename": "attachments",
+      "indexname": "attachments_storage_key_unique",
+      "indexdef": "CREATE UNIQUE INDEX attachments_storage_key_unique ON public.attachments USING btree (storage_key)"
+    },
+    {
+      "tablename": "audit_log",
+      "indexname": "audit_log_created_at_index",
+      "indexdef": "CREATE INDEX audit_log_created_at_index ON public.audit_log USING btree (created_at)"
+    },
+    {
+      "tablename": "audit_log",
+      "indexname": "audit_log_entity_type_entity_id_index",
+      "indexdef": "CREATE INDEX audit_log_entity_type_entity_id_index ON public.audit_log USING btree (entity_type, entity_id)"
+    },
+    {
+      "tablename": "audit_log",
+      "indexname": "audit_log_pkey",
+      "indexdef": "CREATE UNIQUE INDEX audit_log_pkey ON public.audit_log USING btree (id)"
+    },
+    {
+      "tablename": "bookmarks",
+      "indexname": "bookmarks_pkey",
+      "indexdef": "CREATE UNIQUE INDEX bookmarks_pkey ON public.bookmarks USING btree (created_by, article_id)"
+    },
+    {
+      "tablename": "clients",
+      "indexname": "clients_pkey",
+      "indexdef": "CREATE UNIQUE INDEX clients_pkey ON public.clients USING btree (id)"
+    },
+    {
+      "tablename": "clients",
+      "indexname": "clients_slug_unique",
+      "indexdef": "CREATE UNIQUE INDEX clients_slug_unique ON public.clients USING btree (slug) WHERE (deleted_at IS NULL)"
+    },
+    {
+      "tablename": "comments",
+      "indexname": "comments_article_id_index",
+      "indexdef": "CREATE INDEX comments_article_id_index ON public.comments USING btree (article_id)"
+    },
+    {
+      "tablename": "comments",
+      "indexname": "comments_pkey",
+      "indexdef": "CREATE UNIQUE INDEX comments_pkey ON public.comments USING btree (id)"
+    },
+    {
+      "tablename": "projects",
+      "indexname": "projects_client_id_index",
+      "indexdef": "CREATE INDEX projects_client_id_index ON public.projects USING btree (client_id)"
+    },
+    {
+      "tablename": "projects",
+      "indexname": "projects_client_id_slug_unique",
+      "indexdef": "CREATE UNIQUE INDEX projects_client_id_slug_unique ON public.projects USING btree (client_id, slug) WHERE (deleted_at IS NULL)"
+    },
+    {
+      "tablename": "projects",
+      "indexname": "projects_pkey",
+      "indexdef": "CREATE UNIQUE INDEX projects_pkey ON public.projects USING btree (id)"
+    },
+    {
+      "tablename": "search_queries",
+      "indexname": "search_queries_created_at_idx",
+      "indexdef": "CREATE INDEX search_queries_created_at_idx ON public.search_queries USING btree (created_at)"
+    },
+    {
+      "tablename": "search_queries",
+      "indexname": "search_queries_normalized_query_index",
+      "indexdef": "CREATE INDEX search_queries_normalized_query_index ON public.search_queries USING btree (normalized_query)"
+    },
+    {
+      "tablename": "search_queries",
+      "indexname": "search_queries_pkey",
+      "indexdef": "CREATE UNIQUE INDEX search_queries_pkey ON public.search_queries USING btree (id)"
+    },
+    {
+      "tablename": "search_queries",
+      "indexname": "search_queries_result_count_index",
+      "indexdef": "CREATE INDEX search_queries_result_count_index ON public.search_queries USING btree (result_count)"
+    },
+    {
+      "tablename": "search_queries",
+      "indexname": "search_queries_unmet_idx",
+      "indexdef": "CREATE INDEX search_queries_unmet_idx ON public.search_queries USING btree (normalized_query, created_at DESC) WHERE (result_count = 0)"
+    },
+    {
+      "tablename": "tag_aliases",
+      "indexname": "tag_aliases_pkey",
+      "indexdef": "CREATE UNIQUE INDEX tag_aliases_pkey ON public.tag_aliases USING btree (alias_slug, canonical_tag_id)"
+    },
+    {
+      "tablename": "tag_similarity_ignores",
+      "indexname": "tag_similarity_ignores_canonical",
+      "indexdef": "CREATE INDEX tag_similarity_ignores_canonical ON public.tag_similarity_ignores USING btree (canonical_tag_id)"
+    },
+    {
+      "tablename": "tag_similarity_ignores",
+      "indexname": "tag_similarity_ignores_pkey",
+      "indexdef": "CREATE UNIQUE INDEX tag_similarity_ignores_pkey ON public.tag_similarity_ignores USING btree (tag_id, canonical_tag_id)"
+    },
+    {
+      "tablename": "tags",
+      "indexname": "tags_is_canonical_index",
+      "indexdef": "CREATE INDEX tags_is_canonical_index ON public.tags USING btree (is_canonical)"
+    },
+    {
+      "tablename": "tags",
+      "indexname": "tags_kind_index",
+      "indexdef": "CREATE INDEX tags_kind_index ON public.tags USING btree (kind)"
+    },
+    {
+      "tablename": "tags",
+      "indexname": "tags_pkey",
+      "indexdef": "CREATE UNIQUE INDEX tags_pkey ON public.tags USING btree (id)"
+    },
+    {
+      "tablename": "tags",
+      "indexname": "tags_slug_unique",
+      "indexdef": "CREATE UNIQUE INDEX tags_slug_unique ON public.tags USING btree (slug) WHERE (deleted_at IS NULL)"
+    },
+    {
+      "tablename": "user_client_access",
+      "indexname": "user_client_access_client_id_index",
+      "indexdef": "CREATE INDEX user_client_access_client_id_index ON public.user_client_access USING btree (client_id)"
+    },
+    {
+      "tablename": "user_client_access",
+      "indexname": "user_client_access_pkey",
+      "indexdef": "CREATE UNIQUE INDEX user_client_access_pkey ON public.user_client_access USING btree (user_id, client_id)"
+    },
+    {
+      "tablename": "users",
+      "indexname": "users_email_unique",
+      "indexdef": "CREATE UNIQUE INDEX users_email_unique ON public.users USING btree (email)"
+    },
+    {
+      "tablename": "users",
+      "indexname": "users_keycloak_sub_unique",
+      "indexdef": "CREATE UNIQUE INDEX users_keycloak_sub_unique ON public.users USING btree (keycloak_sub)"
+    },
+    {
+      "tablename": "users",
+      "indexname": "users_pkey",
+      "indexdef": "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)"
+    },
+    {
+      "tablename": "users",
+      "indexname": "users_role_index",
+      "indexdef": "CREATE INDEX users_role_index ON public.users USING btree (role)"
+    },
+    {
+      "tablename": "verifications",
+      "indexname": "verifications_article_id_created_by_unique",
+      "indexdef": "CREATE UNIQUE INDEX verifications_article_id_created_by_unique ON public.verifications USING btree (article_id, created_by)"
+    },
+    {
+      "tablename": "verifications",
+      "indexname": "verifications_pkey",
+      "indexdef": "CREATE UNIQUE INDEX verifications_pkey ON public.verifications USING btree (id)"
+    }
+  ],
+  "functions": [
+    {
+      "proname": "app_can_write"
+    },
+    {
+      "proname": "app_count_article_impression"
+    },
+    {
+      "proname": "app_count_article_view"
+    },
+    {
+      "proname": "app_current_share_link_id"
+    },
+    {
+      "proname": "app_current_user_id"
+    },
+    {
+      "proname": "app_display_names"
+    },
+    {
+      "proname": "app_granted_client_ids"
+    },
+    {
+      "proname": "app_is_admin"
+    },
+    {
+      "proname": "app_purge_audit_log"
+    },
+    {
+      "proname": "app_purge_audit_log_for_subject_prefix"
+    },
+    {
+      "proname": "app_purge_search_analytics"
+    },
+    {
+      "proname": "app_shared_article_ids"
+    },
+    {
+      "proname": "app_slug_is_taken"
+    },
+    {
+      "proname": "app_soft_delete_attachments"
+    },
+    {
+      "proname": "audit_log_is_append_only"
+    },
+    {
+      "proname": "uuid_generate_v7"
+    }
+  ],
+  "triggers": [
+    {
+      "table": "article_impressions",
+      "trigger": "article_impressions_count",
+      "definition": "CREATE TRIGGER article_impressions_count AFTER INSERT OR UPDATE ON public.article_impressions FOR EACH ROW EXECUTE FUNCTION app_count_article_impression()"
+    },
+    {
+      "table": "article_views",
+      "trigger": "article_views_count",
+      "definition": "CREATE TRIGGER article_views_count AFTER INSERT ON public.article_views FOR EACH ROW EXECUTE FUNCTION app_count_article_view()"
+    },
+    {
+      "table": "audit_log",
+      "trigger": "audit_log_append_only",
+      "definition": "CREATE TRIGGER audit_log_append_only BEFORE DELETE OR UPDATE ON public.audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_is_append_only()"
+    }
+  ],
+  "foreign_keys": [
+    {
+      "name": "article_code_blocks_article_id_foreign",
+      "table": "article_code_blocks",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_code_blocks_created_by_fkey",
+      "table": "article_code_blocks",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_code_blocks_deleted_by_fkey",
+      "table": "article_code_blocks",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_code_blocks_updated_by_fkey",
+      "table": "article_code_blocks",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_impressions_article_id_foreign",
+      "table": "article_impressions",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_impressions_created_by_fkey",
+      "table": "article_impressions",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_impressions_deleted_by_fkey",
+      "table": "article_impressions",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_impressions_query_id_foreign",
+      "table": "article_impressions",
+      "definition": "FOREIGN KEY (query_id) REFERENCES search_queries(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_impressions_updated_by_fkey",
+      "table": "article_impressions",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_revisions_article_id_foreign",
+      "table": "article_revisions",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_revisions_deleted_by_fkey",
+      "table": "article_revisions",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_revisions_edited_by_foreign",
+      "table": "article_revisions",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "name": "article_revisions_updated_by_fkey",
+      "table": "article_revisions",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_share_links_article_id_fkey",
+      "table": "article_share_links",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_share_links_created_by_fkey",
+      "table": "article_share_links",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_share_links_deleted_by_fkey",
+      "table": "article_share_links",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_share_links_updated_by_fkey",
+      "table": "article_share_links",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_tags_article_id_foreign",
+      "table": "article_tags",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_tags_created_by_fkey",
+      "table": "article_tags",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_tags_deleted_by_fkey",
+      "table": "article_tags",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_tags_tag_id_foreign",
+      "table": "article_tags",
+      "definition": "FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_tags_updated_by_fkey",
+      "table": "article_tags",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_views_article_id_fkey",
+      "table": "article_views",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "article_views_created_by_fkey",
+      "table": "article_views",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_views_deleted_by_fkey",
+      "table": "article_views",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_views_updated_by_fkey",
+      "table": "article_views",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "article_views_user_id_fkey",
+      "table": "article_views",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "articles_author_id_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "name": "articles_client_id_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "articles_deleted_by_fkey",
+      "table": "articles",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "articles_duplicate_of_id_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (duplicate_of_id) REFERENCES articles(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "articles_project_id_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "articles_published_by_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (published_by) REFERENCES users(id)"
+    },
+    {
+      "name": "articles_superseded_by_id_foreign",
+      "table": "articles",
+      "definition": "FOREIGN KEY (superseded_by_id) REFERENCES articles(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "articles_updated_by_fkey",
+      "table": "articles",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "attachments_article_id_foreign",
+      "table": "attachments",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "attachments_deleted_by_fkey",
+      "table": "attachments",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "attachments_updated_by_fkey",
+      "table": "attachments",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "attachments_uploader_id_foreign",
+      "table": "attachments",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "name": "audit_log_actor_id_foreign",
+      "table": "audit_log",
+      "definition": "FOREIGN KEY (actor_id) REFERENCES users(id)"
+    },
+    {
+      "name": "bookmarks_article_id_foreign",
+      "table": "bookmarks",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "bookmarks_deleted_by_fkey",
+      "table": "bookmarks",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "bookmarks_updated_by_fkey",
+      "table": "bookmarks",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "bookmarks_user_id_foreign",
+      "table": "bookmarks",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "clients_created_by_fkey",
+      "table": "clients",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "clients_deleted_by_fkey",
+      "table": "clients",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "clients_updated_by_fkey",
+      "table": "clients",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "comments_article_id_foreign",
+      "table": "comments",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "comments_deleted_by_fkey",
+      "table": "comments",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "comments_parent_id_foreign",
+      "table": "comments",
+      "definition": "FOREIGN KEY (parent_id) REFERENCES comments(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "comments_updated_by_fkey",
+      "table": "comments",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "comments_user_id_foreign",
+      "table": "comments",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "name": "projects_client_id_foreign",
+      "table": "projects",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "projects_created_by_fkey",
+      "table": "projects",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "projects_deleted_by_fkey",
+      "table": "projects",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "projects_updated_by_fkey",
+      "table": "projects",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "search_queries_deleted_by_fkey",
+      "table": "search_queries",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "search_queries_updated_by_fkey",
+      "table": "search_queries",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "search_queries_user_id_foreign",
+      "table": "search_queries",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_aliases_canonical_tag_id_fkey",
+      "table": "tag_aliases",
+      "definition": "FOREIGN KEY (canonical_tag_id) REFERENCES tags(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "tag_aliases_created_by_fkey",
+      "table": "tag_aliases",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_aliases_deleted_by_fkey",
+      "table": "tag_aliases",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_aliases_updated_by_fkey",
+      "table": "tag_aliases",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_similarity_ignores_canonical_tag_id_fkey",
+      "table": "tag_similarity_ignores",
+      "definition": "FOREIGN KEY (canonical_tag_id) REFERENCES tags(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "tag_similarity_ignores_created_by_fkey",
+      "table": "tag_similarity_ignores",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_similarity_ignores_deleted_by_fkey",
+      "table": "tag_similarity_ignores",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tag_similarity_ignores_tag_id_fkey",
+      "table": "tag_similarity_ignores",
+      "definition": "FOREIGN KEY (tag_id) REFERENCES tags(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "tag_similarity_ignores_updated_by_fkey",
+      "table": "tag_similarity_ignores",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tags_created_by_foreign",
+      "table": "tags",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id)"
+    },
+    {
+      "name": "tags_deleted_by_fkey",
+      "table": "tags",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "tags_updated_by_fkey",
+      "table": "tags",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "user_client_access_client_id_foreign",
+      "table": "user_client_access",
+      "definition": "FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "user_client_access_created_by_fkey",
+      "table": "user_client_access",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "user_client_access_deleted_by_fkey",
+      "table": "user_client_access",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "user_client_access_updated_by_fkey",
+      "table": "user_client_access",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "user_client_access_user_id_foreign",
+      "table": "user_client_access",
+      "definition": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "users_created_by_fkey",
+      "table": "users",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "users_deleted_by_fkey",
+      "table": "users",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "users_updated_by_fkey",
+      "table": "users",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "verifications_article_id_foreign",
+      "table": "verifications",
+      "definition": "FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "verifications_deleted_by_fkey",
+      "table": "verifications",
+      "definition": "FOREIGN KEY (deleted_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "verifications_updated_by_fkey",
+      "table": "verifications",
+      "definition": "FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "verifications_user_id_foreign",
+      "table": "verifications",
+      "definition": "FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "article_code_blocks_article_id_position_unique",
+      "table": "article_code_blocks",
+      "definition": "UNIQUE (article_id, \"position\")"
+    },
+    {
+      "name": "article_revisions_article_id_revision_unique",
+      "table": "article_revisions",
+      "definition": "UNIQUE (article_id, revision)"
+    },
+    {
+      "name": "article_share_links_token_hash_key",
+      "table": "article_share_links",
+      "definition": "UNIQUE (token_hash)"
+    },
+    {
+      "name": "article_views_once_an_hour",
+      "table": "article_views",
+      "definition": "UNIQUE (article_id, user_id, viewed_hour)"
+    },
+    {
+      "name": "attachments_storage_key_unique",
+      "table": "attachments",
+      "definition": "UNIQUE (storage_key)"
+    },
+    {
+      "name": "tag_similarity_ignores_distinct",
+      "table": "tag_similarity_ignores",
+      "definition": "CHECK ((tag_id <> canonical_tag_id))"
+    },
+    {
+      "name": "users_email_unique",
+      "table": "users",
+      "definition": "UNIQUE (email)"
+    },
+    {
+      "name": "users_identity_role_check",
+      "table": "users",
+      "definition": "CHECK (((identity_role IS NULL) OR (identity_role = ANY (ARRAY['admin'::text, 'editor'::text, 'developer'::text, 'viewer'::text]))))"
+    },
+    {
+      "name": "users_keycloak_sub_unique",
+      "table": "users",
+      "definition": "UNIQUE (keycloak_sub)"
+    },
+    {
+      "name": "users_role_override_check",
+      "table": "users",
+      "definition": "CHECK (((role_override IS NULL) OR (role_override = ANY (ARRAY['admin'::text, 'editor'::text, 'developer'::text, 'viewer'::text]))))"
+    },
+    {
+      "name": "verifications_article_id_created_by_unique",
+      "table": "verifications",
+      "definition": "UNIQUE (article_id, created_by)"
+    }
+  ],
+  "defaults": [
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "language",
+      "column_default": "'text'::text"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "clicked",
+      "column_default": "false"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "edit_summary",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "id",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "source",
+      "column_default": "'author'::text"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "id",
+      "column_default": "gen_random_uuid()"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "viewed_hour",
+      "column_default": "date_trunc('hour'::text, now())"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "classification",
+      "column_default": "'client_internal'::data_classification"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "click_count",
+      "column_default": "0"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "code_text",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "error_signature",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "impression_count",
+      "column_default": "0"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "root_cause",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "solution_md",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "status",
+      "column_default": "'draft'::article_status"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "symptom",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "updated_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "view_count",
+      "column_default": "0"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "classification",
+      "column_default": "'client_internal'::data_classification"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "extracted_text",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "scan_status",
+      "column_default": "'pending'::text"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "status",
+      "column_default": "'pending'::text"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "id",
+      "column_default": "nextval('audit_log_id_seq'::regclass)"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "meta",
+      "column_default": "'{}'::jsonb"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "description",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "is_active",
+      "column_default": "true"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "description",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "status",
+      "column_default": "'active'::text"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "tech_stack",
+      "column_default": "'{}'::text[]"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "filters",
+      "column_default": "'{}'::jsonb"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "query_kind",
+      "column_default": "'text'::text"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "result_count",
+      "column_default": "0"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "created_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "is_canonical",
+      "column_default": "false"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "kind",
+      "column_default": "'freeform'::tag_kind"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "source",
+      "column_default": "'keycloak'::text"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "users",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "users",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "users",
+      "column_name": "is_active",
+      "column_default": "true"
+    },
+    {
+      "table_name": "users",
+      "column_name": "role",
+      "column_default": "'viewer'::text"
+    },
+    {
+      "table_name": "users",
+      "column_name": "updated_at",
+      "column_default": "now()"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "created_at",
+      "column_default": "CURRENT_TIMESTAMP"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "id",
+      "column_default": "uuid_generate_v7()"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "note",
+      "column_default": "''::text"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "updated_at",
+      "column_default": "now()"
     }
   ]
 }

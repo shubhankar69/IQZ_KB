@@ -1,16 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  type CompiledQuery,
-} from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import { loadEnvFile } from '../../config/env';
 import { fakeLogger } from '../../common/testing/log-doubles';
-import type { Database } from '../../db/types';
+import {
+  RecordingAdapterFactory,
+  type RecordedStatement,
+} from '../../common/testing/prisma-recorder';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { AnalyticsRepository, UNMET_DEMAND_EXAMPLES } from './analytics.repository';
 
@@ -34,43 +30,18 @@ import { AnalyticsRepository, UNMET_DEMAND_EXAMPLES } from './analytics.reposito
  */
 
 /**
- * A driver that records the statements it is given.
+ * A client over a driver adapter that records.
+ *
+ * The dashboard's query is raw SQL, so it is read the way it is written:
+ * the statement the recorder was handed is the statement that runs.
  */
-class RecordingDriver extends DummyDriver {
-  readonly statements: string[] = [];
-  readonly parameters: unknown[][] = [];
-
-  override async acquireConnection() {
-    return {
-      executeQuery: async (query: CompiledQuery) => {
-        this.statements.push(query.sql.replace(/\s+/g, ' ').trim());
-        this.parameters.push([...query.parameters]);
-        return { rows: [] };
-      },
-      streamQuery: async function* () {
-        // Nothing streams.
-      },
-    };
-  }
-}
-
 function recording() {
-  const driver = new RecordingDriver();
-
-  const db = new Kysely<Database>({
-    dialect: {
-      createAdapter: () => new PostgresAdapter(),
-      createDriver: () => driver,
-      createIntrospector: (instance) => new PostgresIntrospector(instance),
-      createQueryCompiler: () => new PostgresQueryCompiler(),
-    },
-  });
+  const recorder = new RecordingAdapterFactory();
+  const db = new PrismaClient({ adapter: recorder });
 
   /** The statement that mentions the table, and not the session setup. */
-  const statementAbout = (table: string): string => {
-    const found = driver.statements.filter(
-      (sql) => sql.includes(`"${table}"`) && !sql.includes('set_config'),
-    );
+  const statementAbout = (table: string): RecordedStatement => {
+    const found = recorder.matching(table).filter((sql) => !sql.sql.includes('set_config'));
 
     expect(found.length).toBeGreaterThan(0);
 
@@ -78,13 +49,9 @@ function recording() {
   };
 
   /** The values that statement was given. */
-  const parametersAbout = (table: string): unknown[] => {
-    const index = driver.statements.lastIndexOf(statementAbout(table));
+  const parametersAbout = (table: string): unknown[] => statementAbout(table).parameters;
 
-    return driver.parameters[index] ?? [];
-  };
-
-  return { db, statementAbout, parametersAbout };
+  return { db, recorder, statementAbout, parametersAbout };
 }
 
 const user: AuthenticatedUser = {
@@ -102,7 +69,7 @@ describe('the statement behind the unmet demand', () => {
 
     await new AnalyticsRepository(db).unmetDemand(user, 3);
 
-    const sql = statementAbout('search_queries');
+    const sql = statementAbout('search_queries').sql;
 
     expect(sql).toContain(
       'array_agg(DISTINCT search_queries.raw_query ORDER BY search_queries.raw_query)',
@@ -118,6 +85,23 @@ describe('the statement behind the unmet demand', () => {
     await new AnalyticsRepository(db).unmetDemand(user, 3);
 
     expect(parametersAbout('search_queries')).toContain(UNMET_DEMAND_EXAMPLES);
+  });
+
+  /**
+   * The count is of the searches that found nothing, and of nothing
+   * else: a search that found something is not a gap, and a search that
+   * was deleted is not a search.
+   */
+  it('counts only the searches that found nothing', async () => {
+    const { db, statementAbout } = recording();
+
+    await new AnalyticsRepository(db).unmetDemand(user, 3);
+
+    const sql = statementAbout('search_queries').sql;
+
+    expect(sql).toContain('count(search_queries.id)::int AS search_count');
+    expect(sql).toContain('search_queries.result_count = 0');
+    expect(sql).toContain('search_queries.deleted_at IS NULL');
   });
 });
 
@@ -144,6 +128,7 @@ function spellings(): string[] {
 
 describe.skipIf(!hasDatabase)('the unmet demand against a real database', () => {
   let admin: Client;
+  let db: PrismaClient;
   let repository: AnalyticsRepository;
   let reader: AuthenticatedUser;
   let normalized: string;
@@ -165,10 +150,11 @@ describe.skipIf(!hasDatabase)('the unmet demand against a real database', () => 
       clientIds: [],
     };
 
-    const { createDatabase } = await import('../../db/database');
+    const { createApplicationClient } = await import('../../db/prisma');
     const { loadConfig } = await import('../../config/configuration');
-    const db = createDatabase(loadConfig(), fakeLogger());
+    const { client } = createApplicationClient(loadConfig(), fakeLogger());
 
+    db = client;
     repository = new AnalyticsRepository(db);
 
     /**
@@ -196,6 +182,7 @@ describe.skipIf(!hasDatabase)('the unmet demand against a real database', () => 
       await admin.query('delete from search_queries where normalized_query = $1', [normalized]);
     }
 
+    await db.$disconnect();
     await admin.end();
   });
 

@@ -1,33 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-} from 'kysely';
-import type { Database } from '../../db/types';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { searchQuery } from './search-query';
 import { HIGHLIGHT_END, HIGHLIGHT_START } from './excerpt';
 import type { ClassifiedQuery } from './search.types';
 
 /**
- * A Kysely instance that compiles queries without a database.
- *
  * The search's SQL is built out of fragments, and a fragment that is
- * missing a comma is not a type error: it is a 500 at runtime, on the
- * one request the product exists for. Compiling the queries and reading
- * the SQL is the only way to catch that without a database.
+ * missing a comma is not a type error: it is a 500 at runtime, on the one
+ * request the product exists for. Reading the fragments is the only way
+ * to catch that without a database.
+ *
+ * Prisma builds the statement as a `Sql` fragment, which carries the
+ * SQL with `?` for the placeholders and the values beside it. That is
+ * what these tests read.
  */
-const db = new Kysely<Database>({
-  dialect: {
-    createAdapter: () => new PostgresAdapter(),
-    createDriver: () => new DummyDriver(),
-    createIntrospector: (instance) => new PostgresIntrospector(instance),
-    createQueryCompiler: () => new PostgresQueryCompiler(),
-  },
-});
 
 const classified: ClassifiedQuery = {
   kind: 'stack_trace',
@@ -70,16 +56,18 @@ const CURATOR = {
 } as unknown as AuthenticatedUser;
 
 /**
- * The compiled SQL, with its whitespace collapsed.
+ * The statement, with its whitespace collapsed.
  *
- * The fragments are indented for readability, so the compiled SQL has
+ * The fragments are indented for readability, so the statement has
  * newlines and indentation in it. Collapsing them makes the assertions
  * about the *structure* of the query rather than about how it happens to
  * be laid out.
  */
 function compile(query: ReturnType<typeof searchQuery>) {
-  const { sql, parameters } = query.compile(db);
-  return { sql: sql.replace(/\s+/g, ' ').trim(), parameters };
+  return {
+    sql: query.sql.replace(/\s+/g, ' ').trim(),
+    parameters: [...query.values],
+  };
 }
 
 function search(
@@ -257,7 +245,7 @@ describe('the search SQL', () => {
     // impression is not treated as universal agreement.
     expect(sql).toContain('p_clicks');
     expect(sql).toContain('p_impressions');
-    expect(sql).toContain('>= $');
+    expect(sql).toContain('>= ?');
   });
 
   it('keeps outdated articles reachable so the penalty can apply to them', () => {
@@ -330,7 +318,7 @@ describe('the search SQL', () => {
     const { sql } = search();
 
     // The headline is built from the page, and the page is limited.
-    expect(sql).toMatch(/page AS \([\s\S]*?LIMIT \$/);
+    expect(sql).toMatch(/page AS \([\s\S]*?LIMIT ?/);
     expect(sql).toMatch(/results AS \([\s\S]*?ts_headline\(/);
   });
 

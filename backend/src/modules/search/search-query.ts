@@ -1,4 +1,4 @@
-import { sql, type RawBuilder } from 'kysely';
+import { Prisma } from '@prisma/client';
 import { SEARCH_DEFAULTS, type SearchFilters } from '../../shared';
 import { HIGHLIGHT_END, HIGHLIGHT_OPTIONS, HIGHLIGHT_START } from './excerpt';
 import { seesEverySecret, secretScopeSql } from '../articles/secret-visibility';
@@ -32,8 +32,8 @@ import type { ClassifiedQuery } from './search.types';
  * the prose so "connection" and "connect" match, while `simple` leaves the
  * code alone so `NullPointerException` survives intact.
  */
-function paramsCte(classified: ClassifiedQuery): RawBuilder<unknown> {
-  return sql`
+function paramsCte(classified: ClassifiedQuery): Prisma.Sql {
+  return Prisma.sql`
     p AS (
       SELECT
         websearch_to_tsquery('english', ${classified.terms}) AS tsq_prose,
@@ -87,15 +87,15 @@ function matchedCte(
   reader: AuthenticatedUser,
   filters: SearchFilters,
   tagIds: string[],
-): RawBuilder<unknown> {
-  const conditions: RawBuilder<unknown>[] = [];
+): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [];
 
   if (filters.clientId) {
-    conditions.push(sql`a.client_id = ${filters.clientId}::uuid`);
+    conditions.push(Prisma.sql`a.client_id = ${filters.clientId}::uuid`);
   }
 
   if (filters.projectId) {
-    conditions.push(sql`a.project_id = ${filters.projectId}::uuid`);
+    conditions.push(Prisma.sql`a.project_id = ${filters.projectId}::uuid`);
   }
 
   /**
@@ -108,7 +108,7 @@ function matchedCte(
    * before anything has been typed.
    */
   if (filters.status) {
-    conditions.push(sql`a.status = ${filters.status}::article_status`);
+    conditions.push(Prisma.sql`a.status = ${filters.status}::article_status`);
   }
 
   /**
@@ -131,13 +131,13 @@ function matchedCte(
   if (tagsRequested) {
     conditions.push(
       tagIds.length > 0
-        ? sql`EXISTS (
+        ? Prisma.sql`EXISTS (
             SELECT 1 FROM article_tags at
             WHERE at.article_id = a.id
               AND at.deleted_at IS NULL
-              AND at.tag_id IN (${sql.join(tagIds.map((id) => sql`${id}::uuid`))})
+              AND at.tag_id IN (${Prisma.join(tagIds.map((id) => Prisma.sql`${id}::uuid`))})
           )`
-        : sql.raw('false'),
+        : Prisma.raw('false'),
     );
   }
 
@@ -164,7 +164,9 @@ function matchedCte(
   }
 
   const filterSql =
-    conditions.length > 0 ? sql`AND ${sql.join(conditions, sql` AND `)}` : sql``;
+    conditions.length > 0
+      ? Prisma.sql`AND ${Prisma.join(conditions, ' AND ')}`
+      : Prisma.empty;
 
   /**
    * The text match.
@@ -210,7 +212,7 @@ function matchedCte(
    * the results cost and one that costs what the corpus costs.
    */
   const matchSql = hasText
-    ? sql`(
+    ? Prisma.sql`(
           a.prose_tsv @@ p.tsq_prose
           OR a.code_tsv @@ p.tsq_code
           OR (p.fp IS NOT NULL AND a.error_fingerprint = p.fp)
@@ -218,10 +220,10 @@ function matchedCte(
           OR a.title % p.frag
         )`
     : hasFilter
-      ? sql`TRUE`
-      : sql`FALSE`;
+      ? Prisma.sql`TRUE`
+      : Prisma.sql`FALSE`;
 
-  return sql`
+  return Prisma.sql`
     matched AS MATERIALIZED (
       SELECT
         a.id, a.slug, a.title, a.symptom, a.classification, a.status,
@@ -236,8 +238,8 @@ function matchedCte(
       CROSS JOIN p
       LEFT JOIN LATERAL (
         SELECT
-          count(*) FILTER (WHERE outcome = 'worked') AS worked,
-          count(*) AS total
+          count(*) FILTER (WHERE outcome = 'worked')::int AS worked,
+          count(*)::int AS total
         FROM verifications
         WHERE article_id = a.id
           AND deleted_at IS NULL
@@ -287,8 +289,8 @@ function scoreExpression(
   penalties: { outdated: number },
   halfLifeDays: number,
   popularityMinImpressions: number,
-): RawBuilder<unknown> {
-  return sql`
+): Prisma.Sql {
+  return Prisma.sql`
     (
         ${weights.textRank}::numeric * text_rank
       + ${weights.fingerprintExact}::numeric * (CASE WHEN fp_exact THEN 1 ELSE 0 END)
@@ -324,8 +326,8 @@ function scoreExpression(
  * keep the order of its branches. The ordering of a branch belongs to
  * the branch, so the branch states it and the union sorts on it.
  */
-function facetCtes(): RawBuilder<unknown> {
-  return sql`
+function facetCtes(): Prisma.Sql {
+  return Prisma.sql`
     tag_facets AS (
       SELECT
         t.slug AS ref,
@@ -406,10 +408,10 @@ export function searchQuery(
   penalties: { outdated: number },
   halfLifeDays: number,
   popularityMinImpressions: number,
-): RawBuilder<unknown> {
+): Prisma.Sql {
   const score = scoreExpression(weights, penalties, halfLifeDays, popularityMinImpressions);
 
-  return sql`
+  return Prisma.sql`
     WITH ${paramsCte(classified)},
     ${matchedCte(classified, reader, filters, tagIds)},
     scored AS (

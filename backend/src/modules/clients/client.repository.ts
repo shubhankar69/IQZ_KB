@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { ClientSelect, Database } from '../../db/types';
+import { Prisma, PrismaClient } from '@prisma/client';
+import type { ClientSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -11,6 +11,17 @@ type ClientWithCounts = ClientRow & {
   project_count: string | number | bigint | null;
   article_count: string | number | bigint | null;
 };
+
+/**
+ * Whether the database refused the write because the row was not there.
+ *
+ * Prisma answers an update that matched no row with `P2025`, where Kysely
+ * answered with an empty list. The service above reads that empty list as
+ * "not found", so the code is read the same way here.
+ */
+function isRecordNotFound(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+}
 
 /**
  * Data access for the `clients` table.
@@ -26,7 +37,7 @@ type ClientWithCounts = ClientRow & {
  */
 @Injectable()
 export class ClientRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The clients, with their counts.
@@ -35,34 +46,32 @@ export class ClientRepository {
     user: AuthenticatedUser,
     options: { includeRetired: boolean },
   ): Promise<ClientWithCounts[]> {
-    return withUser(this.db, user.id, (trx) => {
-      let query = trx
-        .selectFrom('clients')
-        .where('clients.deleted_at', 'is', null)
-        .select(['id', 'slug', 'name', 'description', 'is_active'])
-        .select((eb) =>
-          eb
-            .selectFrom('projects')
-            .select(eb.fn.countAll<string>().as('c'))
-            .whereRef('projects.client_id', '=', 'clients.id')
-            .where('projects.deleted_at', 'is', null)
-            .as('project_count'),
-        )
-        .select((eb) =>
-          eb
-            .selectFrom('articles')
-            .select(eb.fn.countAll<string>().as('c'))
-            .whereRef('articles.client_id', '=', 'clients.id')
-            .where('articles.deleted_at', 'is', null)
-            .as('article_count'),
-        )
-        .orderBy('name');
+    return withUser(this.db, user.id, async (tx) => {
+      const rows = await tx.clients.findMany({
+        where: options.includeRetired
+          ? { deleted_at: null }
+          : { deleted_at: null, is_active: true },
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          description: true,
+          is_active: true,
+          _count: {
+            select: {
+              projects: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null } },
+            },
+          },
+        },
+      });
 
-      if (!options.includeRetired) {
-        query = query.where('is_active', '=', true);
-      }
-
-      return query.execute();
+      return rows.map(({ _count, ...row }) => ({
+        ...row,
+        project_count: _count.projects,
+        article_count: _count.articles,
+      }));
     });
   }
 
@@ -73,32 +82,34 @@ export class ClientRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<ClientWithCounts | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('clients')
-        .where('clients.deleted_at', 'is', null)
-        .select(['id', 'slug', 'name', 'description', 'is_active'])
-        .select((eb) =>
-          eb
-            .selectFrom('projects')
-            .select(eb.fn.countAll<string>().as('c'))
-            .whereRef('projects.client_id', '=', 'clients.id')
-            .where('projects.deleted_at', 'is', null)
-            .as('project_count'),
-        )
-        .select((eb) =>
-          eb
-            .selectFrom('articles')
-            .select(eb.fn.countAll<string>().as('c'))
-            .whereRef('articles.client_id', '=', 'clients.id')
-            .where('articles.deleted_at', 'is', null)
-            .as('article_count'),
-        )
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.clients.findFirst({
+        where: { deleted_at: null, id },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          description: true,
+          is_active: true,
+          _count: {
+            select: {
+              projects: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null } },
+            },
+          },
+        },
+      }),
     );
 
-    return rows[0];
+    if (!row) return undefined;
+
+    const { _count, ...rest } = row;
+
+    return {
+      ...rest,
+      project_count: _count.projects,
+      article_count: _count.articles,
+    };
   }
 
   /**
@@ -108,48 +119,65 @@ export class ClientRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<{ id: string; name: string } | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('clients')
-        .select(['id', 'name'])
-        .where('clients.deleted_at', 'is', null)
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.clients.findFirst({
+        where: { deleted_at: null, id },
+        select: { id: true, name: true },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   async create(
     user: AuthenticatedUser,
     values: { slug: string; name: string; description: string; is_active: boolean },
   ): Promise<ClientSelect> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('clients')
-        .values({ ...values, ...createStamp(user.id) })
-        .returningAll()
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.clients.create({
+        data: { ...values, ...createStamp(user.id) },
+      }),
     );
-
-    return rows[0]!;
   }
 
+  /**
+   * The columns a client may be changed by.
+   *
+   * Prisma's unchecked update input accepts every column of the table,
+   * the primary key among them, so a patch that carried an `id` would
+   * rewrite the row's identity. The caller builds the patch from named
+   * fields, so this is the belt to that pair of braces.
+   */
   async update(
     user: AuthenticatedUser,
     id: string,
-    patch: Record<string, unknown>,
+    patch: {
+      name?: string;
+      description?: string;
+      is_active?: boolean;
+    },
   ): Promise<ClientSelect | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('clients')
-        .set({ ...patch, ...updateStamp(user.id) })
-        .where('id', '=', id)
-        .returningAll()
-        .execute(),
-    );
+    /**
+     * The patch, as Prisma's update input.
+     *
+     * The patch arrives as a bag of values because the service builds it
+     * one field at a time from the request. Prisma names the same thing an
+     * update input, and the two have the same shape once the stamp is on.
+     */
+    const data = { ...patch, ...updateStamp(user.id) } as unknown as Prisma.clientsUncheckedUpdateInput;
 
-    return rows[0];
+    try {
+      return await withUser(this.db, user.id, (tx) =>
+        tx.clients.update({
+          where: { id },
+          data,
+        }),
+      );
+    } catch (error) {
+      if (isRecordNotFound(error)) return undefined;
+
+      throw error;
+    }
   }
 
   /**
@@ -159,12 +187,11 @@ export class ClientRepository {
    * rather than only the absence of the row.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('clients')
-        .set(deleteStamp(user.id))
-        .where('id', '=', id)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      tx.clients.updateMany({
+        where: { id },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 
@@ -175,16 +202,14 @@ export class ClientRepository {
    * under it.
    */
   async exists(user: AuthenticatedUser, id: string): Promise<boolean> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('clients')
-        .select('id')
-        .where('clients.deleted_at', 'is', null)
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.clients.findFirst({
+        where: { deleted_at: null, id },
+        select: { id: true },
+      }),
     );
 
-    return rows.length > 0;
+    return row !== null;
   }
 
   /**
@@ -198,34 +223,24 @@ export class ClientRepository {
    * than assuming.
    */
   async countArticles(user: AuthenticatedUser, clientId: string): Promise<number> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .leftJoin('projects', 'projects.id', 'articles.project_id')
-        .select((eb) => eb.fn.countAll<string>().as('n'))
-        .where((eb) =>
-          eb.or([eb('articles.client_id', '=', clientId), eb('projects.client_id', '=', clientId)]),
-        )
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.articles.count({
+        where: {
+          deleted_at: null,
+          OR: [{ client_id: clientId }, { projects: { client_id: clientId } }],
+        },
+      }),
     );
-
-    return Number(rows[0]?.n ?? 0);
   }
 
   /**
    * How many projects hang off this client.
    */
   async countProjects(user: AuthenticatedUser, clientId: string): Promise<number> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('projects')
-        .where('projects.deleted_at', 'is', null)
-        .select((eb) => eb.fn.countAll<string>().as('n'))
-        .where('client_id', '=', clientId)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.projects.count({
+        where: { client_id: clientId, deleted_at: null },
+      }),
     );
-
-    return Number(rows[0]?.n ?? 0);
   }
 }

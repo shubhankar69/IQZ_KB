@@ -23,6 +23,15 @@ one 2026-12-25, so this document is the later word.
 > repository read and write goes through `withUser` is not true of twelve query sites. Read
 > that document alongside this one.
 
+> **The data layer has changed since.** This audit describes the data layer as it was on
+> 2026-12-25: Kysely for the queries and Knex for the migrations. Both are gone. The schema
+> is Prisma's now, described in `backend/prisma/schema.prisma` and changed with Prisma
+> Migrate, and the queries go through the Prisma client. The findings below are still the
+> findings: the Row Level Security policies, the `withUser` discipline, the audit columns and
+> the append-only log all still hold, and they were re-checked against the ported code.
+> Where a finding names a file or a line, the file is the same one and the line has moved.
+> The port itself is described in [backend/docs/PRISMA.md](../backend/docs/PRISMA.md).
+
 ---
 
 ## 0. Coverage note: "Audit tags feedback modules failed"

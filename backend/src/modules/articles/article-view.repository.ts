@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -20,7 +19,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class ArticleViewRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * Record that a reader opened an article.
@@ -34,21 +33,27 @@ export class ArticleViewRepository {
    * the ones after it do not, and the counter stays where it was.
    */
   async record(user: AuthenticatedUser, articleId: string): Promise<boolean> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('article_views')
-        .values({
-          article_id: articleId,
-          user_id: user.id,
-          ...createStamp(user.id),
-        })
-        .onConflict((oc) =>
-          oc.columns(['article_id', 'user_id', 'viewed_hour']).doNothing(),
-        )
-        .returning('id')
-        .execute(),
+    /**
+     * The view, and the hour it belongs to.
+     *
+     * The hour is the database's: `viewed_hour` is the current hour,
+     * truncated, and it is what the row is unique on. The insert is
+     * written to do nothing when that row is already there, so the
+     * second open inside the hour is not an error and not a second row.
+     */
+    const result = await withUser(this.db, user.id, (tx) =>
+      tx.article_views.createMany({
+        data: [
+          {
+            article_id: articleId,
+            user_id: user.id,
+            ...createStamp(user.id),
+          },
+        ],
+        skipDuplicates: true,
+      }),
     );
 
-    return rows.length > 0;
+    return result.count > 0;
   }
 }

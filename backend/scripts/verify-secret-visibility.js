@@ -143,13 +143,26 @@ async function signIn(username, password) {
   return json.access_token;
 }
 
-async function call(token, path_, method = 'GET', payload) {
+async function call(token, path_, method = 'GET', payload, shareToken) {
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+
+  /**
+   * The share token travels in a header and not in the query string.
+   *
+   * The token is the whole of a link's authority, so it is treated like
+   * a credential: it is never written into a URL, where it would end up
+   * in a log, a history and a referrer.
+   */
+  if (shareToken) {
+    headers['x-share-token'] = shareToken;
+  }
+
   const response = await fetch(`${API}${path_}`, {
     method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: payload ? JSON.stringify(payload) : undefined,
   });
 
@@ -330,8 +343,37 @@ async function main() {
 
   // ---- 4. A secret article is reachable by its link --------------------
 
+  /**
+   * The link is the way in.
+   *
+   * The article belongs to a client that the viewer is not granted, so
+   * the read policy hides it from them. A curator makes a share link for
+   * it, and the link's token is what opens it: the token is the whole of
+   * the link's authority, and it is sent in a header rather than in the
+   * URL.
+   */
+  const linkOwner = tokens.get('admin');
+  const link = await call(linkOwner, `/api/articles/${sample.slug}/share-links`, 'POST');
+
+  if (link.status !== 201 || !link.body?.token) {
+    throw new Error(
+      `Could not make a share link for the secret article: ${link.status} ${JSON.stringify(link.body)}`,
+    );
+  }
+  console.log('✓ a curator can make a share link for a secret article');
+
   const viewer = tokens.get('viewer');
-  const byLink = await call(viewer, `/api/articles/${sample.slug}`);
+
+  // Without the link, the viewer cannot see it at all.
+  const without = await call(viewer, `/api/articles/${sample.slug}`);
+  if (without.status !== 404) {
+    throw new Error(
+      `A secret article was readable without a link: ${without.status}, not 404.`,
+    );
+  }
+  console.log('✓ and the article is not readable without it');
+
+  const byLink = await call(viewer, `/api/articles/${sample.slug}`, 'GET', undefined, link.body.token);
 
   if (byLink.status !== 200) {
     throw new Error(`A secret article given as a link returned ${byLink.status}, not 200.`);
@@ -341,13 +383,37 @@ async function main() {
   }
   console.log('✓ a secret article given as a link is reachable, and still restricted');
 
+  // The token is the whole of the authority: a wrong one opens nothing.
+  const wrongToken = await call(
+    viewer,
+    `/api/articles/${sample.slug}`,
+    'GET',
+    undefined,
+    'a'.repeat(43),
+  );
+  if (wrongToken.status !== 404) {
+    throw new Error(
+      `A wrong share token opened the article: ${wrongToken.status}, not 404.`,
+    );
+  }
+  console.log('✓ and a token that is not the link\'s opens nothing');
+
   // ---- 5. And it has to be revealed to be read -------------------------
 
   if (byLink.body.solutionMd) {
     throw new Error('The secret article came back with its body.');
   }
 
-  const revealed = await call(viewer, `/api/articles/${sample.slug}?reveal=true`);
+  // The reveal is the same request with the same link: without the token
+  // the article is not visible to the reader at all, so there is nothing
+  // to reveal.
+  const revealed = await call(
+    viewer,
+    `/api/articles/${sample.slug}?reveal=true`,
+    'GET',
+    undefined,
+    link.body.token,
+  );
   if (revealed.status !== 200) {
     throw new Error(`The reveal returned ${revealed.status}, not 200.`);
   }
@@ -414,6 +480,9 @@ async function main() {
   }
 
   console.log('\n✓ The secret articles are discovered by the right readers.');
+
+  // The share link is revoked again, so the check leaves nothing behind.
+  await call(linkOwner, `/api/articles/${sample.slug}/share-links/${link.body.id}`, 'DELETE');
 }
 
 main().catch((error) => {

@@ -1,15 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-} from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import type { PinoLogger } from 'nestjs-pino';
 import type { Response } from 'express';
-import type { Database } from '../../db/types';
 import type { MetricsService } from '../../common/metrics/metrics.service';
+import { RecordingAdapterFactory } from '../../common/testing/prisma-recorder';
+import { fakeLogger } from '../../common/testing/log-doubles';
 import { HealthController } from './health.controller';
 
 /**
@@ -27,39 +22,14 @@ import { HealthController } from './health.controller';
 /**
  * A database that answers the way the test says it does.
  *
- * The query is run through a real Kysely instance with a driver that
- * does nothing, so that the check is the same code the application runs
- * and not a re-implementation of it.
+ * The probe is a raw query on the Prisma client, so the client is the
+ * thing the test has to shape: a `$queryRaw` that answers or refuses
+ * the way the test says it does.
  */
-function databaseThat(query: () => Promise<unknown>): Kysely<Database> {
-  const connection = {
-    executeQuery: query,
-    streamQuery: async function* () {
-      // Nothing to stream.
-    },
-  };
-
-  const driver = {
-    init: async () => {},
-    acquireConnection: async () => connection,
-    beginTransaction: async () => {},
-    commitTransaction: async () => {},
-    rollbackTransaction: async () => {},
-    releaseConnection: async () => {},
-    destroy: async () => {},
-    releaseSavepoint: async () => {},
-    rollbackToSavepoint: async () => {},
-    savepoint: async () => {},
-  };
-
-  return new Kysely<Database>({
-    dialect: {
-      createAdapter: () => new PostgresAdapter(),
-      createDriver: () => driver as unknown as DummyDriver,
-      createIntrospector: (db) => new PostgresIntrospector(db),
-      createQueryCompiler: () => new PostgresQueryCompiler(),
-    },
-  });
+function databaseThat(query: () => Promise<unknown>): PrismaClient {
+  return {
+    $queryRaw: async () => query(),
+  } as unknown as PrismaClient;
 }
 
 function responseStub() {
@@ -96,6 +66,27 @@ describe('the readiness check', () => {
     expect(response.json).toHaveBeenCalledWith({ status: 'ok' });
     expect(error).not.toHaveBeenCalled();
     expect(increment).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The probe is the simplest question there is, because a readiness
+   * check that runs a statement the database has to plan is a readiness
+   * check that fails when the database is busy rather than when it is
+   * down.
+   */
+  it('asks the database the simplest question there is', async () => {
+    const recorder = new RecordingAdapterFactory();
+    const db = new PrismaClient({ adapter: recorder });
+
+    const controller = new HealthController(
+      db,
+      fakeLogger(),
+      { increment: vi.fn() } as unknown as MetricsService,
+    );
+
+    await controller.ready(responseStub() as unknown as Response);
+
+    expect(recorder.compiled).toEqual(['select 1']);
   });
 
   it('answers that the service is not ready when the database cannot be reached', async () => {

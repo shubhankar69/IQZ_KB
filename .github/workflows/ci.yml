@@ -59,6 +59,18 @@ jobs:
         run: npm ci
         working-directory: frontend
 
+      # The Prisma client is generated from the schema.
+      #
+      # The install generates it too, through a `postinstall`, so this step
+      # is a second run of the same thing. It is here because the build
+      # depends on it: the client is what the application imports, and a
+      # client that was not generated is a build that cannot typecheck.
+      - name: Generate the Prisma client
+        run: npm run db:generate
+        working-directory: backend
+        env:
+          DATABASE_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
+
       - name: Typecheck the backend
         run: npm run typecheck
         working-directory: backend
@@ -74,13 +86,17 @@ jobs:
       # the architecture document, and they were manual, which meant
       # nobody ran them.
       #
-      # The second grep is the one that does not lie. It allows a service
-      # to name the builder methods, and it allows a raw fragment, which
-      # is how the search and the retention job reach for a connection of
-      # their own.
+      # The first grep names the query builder's methods, and it names
+      # both of them: the Kysely ones the system used to have, and the
+      # Prisma ones it has now. A service that calls `findMany` is a
+      # service that builds a query, and the rows belong to a repository.
+      #
+      # It is a regular expression, because a basic grep reads `\{` as the
+      # start of an interval and fails on it, and a grep that fails is a
+      # grep that passes everything.
       - name: Check the layers
         run: |
-          if grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' backend/src/modules --include='*.service.ts'; then
+          if grep -rnE 'selectFrom|insertInto|updateTable|deleteFrom|\.findMany|\.findFirst|\.findUnique|\.createMany|\.create\(\{|\.update\(\{|\.upsert\(\{|\.deleteMany|\.delete\(\{' backend/src/modules --include='*.service.ts'; then
             echo "::error::A service builds a query. The rows belong to a repository."
             exit 1
           fi

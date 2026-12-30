@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, undeleteStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -17,7 +16,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class BookmarkRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * Remember an article.
@@ -28,17 +27,30 @@ export class BookmarkRepository {
    * written beside it.
    */
   async add(user: AuthenticatedUser, articleId: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('bookmarks')
-        .values({
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * One statement, as before.
+       *
+       * The primary key is `(created_by, article_id)`, so the conflict is
+       * on the row itself: writing it again is the row being brought
+       * back, and the update half of the upsert is what brings it back.
+       * A find followed by a write would leave a window in which two
+       * bookmarks of the same article both found nothing and one of them
+       * lost.
+       */
+      tx.bookmarks.upsert({
+        where: {
+          created_by_article_id: {
+            created_by: user.id,
+            article_id: articleId,
+          },
+        },
+        create: {
           article_id: articleId,
           ...createStamp(user.id),
-        })
-        .onConflict((oc) =>
-          oc.columns(['created_by', 'article_id']).doUpdateSet(undeleteStamp(user.id)),
-        )
-        .execute(),
+        },
+        update: undeleteStamp(user.id),
+      }),
     );
   }
 
@@ -49,13 +61,15 @@ export class BookmarkRepository {
    * is on the record rather than only the absence of one.
    */
   async remove(user: AuthenticatedUser, articleId: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('bookmarks')
-        .set(deleteStamp(user.id))
-        .where('created_by', '=', user.id)
-        .where('article_id', '=', articleId)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * Many, not one, so that removing a bookmark that is not there is
+       * still the absence of one rather than an error.
+       */
+      tx.bookmarks.updateMany({
+        where: { created_by: user.id, article_id: articleId },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 
@@ -63,13 +77,11 @@ export class BookmarkRepository {
    * The articles this user has bookmarked.
    */
   async listArticleIds(user: AuthenticatedUser): Promise<string[]> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('bookmarks')
-        .where('bookmarks.deleted_at', 'is', null)
-        .select('article_id')
-        .where('created_by', '=', user.id)
-        .execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.bookmarks.findMany({
+        where: { deleted_at: null, created_by: user.id },
+        select: { article_id: true },
+      }),
     );
 
     return rows.map((row) => row.article_id);

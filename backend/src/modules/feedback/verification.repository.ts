@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import type { VerificationOutcome } from '../../shared';
-import type { Database } from '../../db/types';
 import { withUser } from '../../db/database';
 import { displayNames } from '../../db/display-names';
 import { createStamp, undeleteStamp } from '../../db/audit-columns';
@@ -15,7 +14,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class VerificationRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * Record (or replace) this developer's report on a fix.
@@ -30,26 +29,37 @@ export class VerificationRepository {
     outcome: VerificationOutcome,
     note: string,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('verifications')
-        .values({
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * One statement, as before.
+       *
+       * The unique constraint is on `(article_id, created_by)`, so the
+       * conflict is on the developer's own report of this article: the
+       * row is written again and the update half of the upsert replaces
+       * what was there. A find followed by a write would leave a window
+       * in which two reports of the same article both found nothing and
+       * one of them lost.
+       */
+      tx.verifications.upsert({
+        where: {
+          article_id_created_by: {
+            article_id: articleId,
+            created_by: user.id,
+          },
+        },
+        create: {
           article_id: articleId,
           outcome,
           note,
           ...createStamp(user.id),
-        })
-        .onConflict((oc) =>
-          oc
-            .columns(['article_id', 'created_by'])
-            .doUpdateSet({
-              outcome,
-              note,
-              created_at: new Date(),
-              ...undeleteStamp(user.id),
-            }),
-        )
-        .execute(),
+        },
+        update: {
+          outcome,
+          note,
+          created_at: new Date(),
+          ...undeleteStamp(user.id),
+        },
+      }),
     );
   }
 
@@ -68,13 +78,11 @@ export class VerificationRepository {
   ): Promise<Array<{ article_id: string; outcome: VerificationOutcome }>> {
     if (articleIds.length === 0) return [];
 
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('verifications')
-        .where('verifications.deleted_at', 'is', null)
-        .select(['article_id', 'outcome'])
-        .where('article_id', 'in', articleIds)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.verifications.findMany({
+        where: { deleted_at: null, article_id: { in: articleIds } },
+        select: { article_id: true, outcome: true },
+      }),
     );
   }
 
@@ -97,13 +105,17 @@ export class VerificationRepository {
       created_at: Date;
     }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('verifications')
-        .where('verifications.deleted_at', 'is', null)
-        .select(['id', 'outcome', 'created_by', 'note', 'created_at'])
-        .where('article_id', '=', articleId)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.verifications.findMany({
+        where: { deleted_at: null, article_id: articleId },
+        select: {
+          id: true,
+          outcome: true,
+          created_by: true,
+          note: true,
+          created_at: true,
+        },
+      }),
     );
   }
 

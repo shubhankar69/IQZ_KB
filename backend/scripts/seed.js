@@ -103,7 +103,7 @@ async function seed() {
     const result = await pool.query(
       `INSERT INTO clients (slug, name, description)
        VALUES ($1, $2, $3)
-       ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+       ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
       [client.slug, client.name, client.description],
     );
@@ -152,7 +152,7 @@ async function seed() {
     const result = await pool.query(
       `INSERT INTO projects (client_id, slug, name, description, tech_stack)
        VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (client_id, slug) DO UPDATE SET name = EXCLUDED.name
+       ON CONFLICT (client_id, slug) WHERE deleted_at IS NULL DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
       [
         clientIds[project.client],
@@ -177,7 +177,7 @@ async function seed() {
       const result = await pool.query(
         `INSERT INTO tags (slug, display_name, kind, is_canonical, created_by)
          VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT (slug) DO UPDATE SET kind = EXCLUDED.kind
+         ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET kind = EXCLUDED.kind
          RETURNING id`,
         [slug, displayName, kind, canonical, authorId],
       );
@@ -433,13 +433,13 @@ for a batch, the consumer is repeatedly kicked mid-batch.`,
       `INSERT INTO articles (
          slug, title, symptom, error_signature, error_fingerprint, root_cause,
          solution_md, code_text, classification, client_id, project_id,
-         version_scope, status, author_id, published_by, published_at
+         version_scope, status, created_by, published_by, published_at
        )
        VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
          $14, $15, $16
        )
-       ON CONFLICT (slug) DO UPDATE SET
+       ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET
          title = EXCLUDED.title,
          symptom = EXCLUDED.symptom,
          error_signature = EXCLUDED.error_signature,
@@ -496,7 +496,7 @@ for a batch, the consumer is repeatedly kicked mid-batch.`,
         const created = await pool.query(
           `INSERT INTO tags (slug, display_name, kind, is_canonical, created_by)
            VALUES ($1, $2, 'freeform', false, $3)
-           ON CONFLICT (slug) DO UPDATE SET display_name = EXCLUDED.display_name
+           ON CONFLICT (slug) WHERE deleted_at IS NULL DO UPDATE SET display_name = EXCLUDED.display_name
            RETURNING id`,
           [slug, slug, authorId],
         );

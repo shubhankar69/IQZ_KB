@@ -1,48 +1,32 @@
-import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
-import { Pool } from 'pg';
-import type { PinoLogger } from 'nestjs-pino';
-import type { AppConfig } from '../config/configuration';
-import { describeDatabaseError } from '../common/logging/sanitize';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { currentShareTokenHash } from '../common/share-token';
-import type { Database } from './types';
 
-export function createDatabase(config: AppConfig, logger: PinoLogger): Kysely<Database> {
-  const pool = new Pool({
-    connectionString: config.databaseUrl,
-    max: 10,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
-  });
+/**
+ * How long a transaction may run before it is rolled back.
+ *
+ * Prisma's default is five seconds, which is short for the search and
+ * the analytics queries: they are the ones that read the whole article
+ * table through a trigram index, and on a cold cache they are the
+ * slowest statements in the system.
+ */
+const TRANSACTION_TIMEOUT_MS = 30_000;
 
-  // A pool-level error (for example, the database restarting during local
-  // development) must not take the process down.
-  pool.on('error', (error) => {
-    /**
-     * A pool-level error, for example the database restarting.
-     *
-     * The error is reduced before it is written: a database error
-     * carries the statement that failed and the address of the server,
-     * and neither belongs in a log.
-     */
-    logger.error({
-      event: 'db.pool_error',
-      outcome: 'error',
-      pool: 'application',
-      ...describeDatabaseError(error),
-    });
-  });
-
-  return new Kysely<Database>({
-    dialect: new PostgresDialect({ pool }),
-  });
-}
+/**
+ * How long a transaction waits for a connection before it gives up.
+ *
+ * Every query goes through a transaction, and every transaction holds one
+ * connection for as long as it runs. When many requests arrive at once
+ * they queue for a connection, and the queue is short enough that a
+ * request should wait rather than fail.
+ */
+const TRANSACTION_MAX_WAIT_MS = 10_000;
 
 /**
  * Run a callback as a specific user, with Row Level Security applied.
  *
- * `app.user_id` is set transaction-locally, so it applies to every query in
- * this transaction and evaporates afterwards. Pooled connections therefore
- * never carry one user's identity into another user's query.
+ * `app.user_id` is set transaction-locally, so it applies to every query
+ * in this transaction and evaporates afterwards. Pooled connections
+ * therefore never carry one user's identity into another user's query.
  *
  * `app.share_token_hash` is set the same way, and only when the request
  * carried a share link's token (migration 032). The two travel together
@@ -52,18 +36,27 @@ export function createDatabase(config: AppConfig, logger: PinoLogger): Kysely<Da
  *
  * This is the single place application queries should go through. Anything
  * that bypasses it runs without RLS.
+ *
+ * The callback is handed the transaction, and every query it makes runs
+ * on the same connection, which is what makes the setting mean anything.
+ * A query made on the client instead of on the transaction would run on
+ * whichever connection the pool hands out, and would not be scoped.
  */
 export async function withUser<T>(
-  db: Kysely<Database>,
+  db: PrismaClient,
   userId: string,
-  fn: (trx: Transaction<Database>) => Promise<T>,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   const shareTokenHash = currentShareTokenHash() ?? '';
 
-  return db.transaction().execute(async (trx) => {
-    await sql`select
-      set_config('app.user_id', ${userId}, true),
-      set_config('app.share_token_hash', ${shareTokenHash}, true)`.execute(trx);
-    return fn(trx);
-  });
+  return db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`
+        select
+          set_config('app.user_id', ${userId}, true),
+          set_config('app.share_token_hash', ${shareTokenHash}, true)`;
+      return fn(tx);
+    },
+    { timeout: TRANSACTION_TIMEOUT_MS, maxWait: TRANSACTION_MAX_WAIT_MS },
+  );
 }

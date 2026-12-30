@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -15,7 +14,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class TagAliasRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The canonical tag a spelling resolves to.
@@ -29,18 +28,18 @@ export class TagAliasRepository {
     user: AuthenticatedUser,
     aliasSlug: string,
   ): Promise<string | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tag_aliases')
-        .where('tag_aliases.deleted_at', 'is', null)
-        .innerJoin('tags', 'tags.id', 'tag_aliases.canonical_tag_id')
-        .where('tags.deleted_at', 'is', null)
-        .select('tag_aliases.canonical_tag_id')
-        .where('alias_slug', '=', aliasSlug)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.tag_aliases.findFirst({
+        where: {
+          deleted_at: null,
+          alias_slug: aliasSlug,
+          tags: { deleted_at: null },
+        },
+        select: { canonical_tag_id: true },
+      }),
     );
 
-    return rows[0]?.canonical_tag_id;
+    return row?.canonical_tag_id;
   }
 
   /**
@@ -61,13 +60,11 @@ export class TagAliasRepository {
     user: AuthenticatedUser,
     canonicalTagId: string,
   ): Promise<string[]> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tag_aliases')
-        .where('tag_aliases.deleted_at', 'is', null)
-        .select('alias_slug')
-        .where('canonical_tag_id', '=', canonicalTagId)
-        .execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.tag_aliases.findMany({
+        where: { deleted_at: null, canonical_tag_id: canonicalTagId },
+        select: { alias_slug: true },
+      }),
     );
 
     return rows.map((row) => row.alias_slug);
@@ -81,16 +78,23 @@ export class TagAliasRepository {
     aliasSlug: string,
     canonicalTagId: string,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('tag_aliases')
-        .values({
-          alias_slug: aliasSlug,
-          canonical_tag_id: canonicalTagId,
-          ...createStamp(user.id),
-        })
-        .onConflict((oc) => oc.columns(['alias_slug', 'canonical_tag_id']).doNothing())
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * The alias is written with `createMany` and a skipped duplicate,
+       * because the pair is the primary key: an alias that is already
+       * recorded is the same alias, and recording it again changes
+       * nothing.
+       */
+      tx.tag_aliases.createMany({
+        data: [
+          {
+            alias_slug: aliasSlug,
+            canonical_tag_id: canonicalTagId,
+            ...createStamp(user.id),
+          },
+        ],
+        skipDuplicates: true,
+      }),
     );
   }
 }

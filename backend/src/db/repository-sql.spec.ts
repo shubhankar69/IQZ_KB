@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Prisma, PrismaClient } from '@prisma/client';
 import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  type CompiledQuery,
-} from 'kysely';
-import type { Database } from './types';
+  RecordingAdapterFactory,
+  type RecordedStatement,
+} from '../common/testing/prisma-recorder';
 import type { AuthenticatedUser } from '../common/authenticated-user';
 import { ArticleRepository } from '../modules/articles/article.repository';
 import { AnalyticsRepository } from '../modules/analytics/analytics.repository';
@@ -23,50 +19,21 @@ import { IdentityRepository } from '../modules/auth/identity.repository';
  * from. None of them is visible in the source, because the source says
  * which method was called, not what the statement looks like.
  *
- * So the statements are compiled and read. The repositories are the real
- * ones, over a driver that records what it is asked to run and answers
- * with no rows. It is the same trick the search uses
- * (`search-query.spec.ts`), and it needs no database.
+ * So the statements are read. The repositories are the real ones, over a
+ * driver adapter that records what it is asked to run and answers with
+ * no rows, and it needs no database.
  */
 
 /**
- * A driver that records the statements it is given.
+ * A client over a driver adapter that records.
  */
-class RecordingDriver extends DummyDriver {
-  readonly statements: string[] = [];
-  readonly parameters: unknown[][] = [];
-
-  override async acquireConnection() {
-    return {
-      executeQuery: async (query: CompiledQuery) => {
-        this.statements.push(query.sql.replace(/\s+/g, ' ').trim());
-        this.parameters.push([...query.parameters]);
-        return { rows: [] };
-      },
-      streamQuery: async function* () {
-        // Nothing streams.
-      },
-    };
-  }
-}
-
 function recording() {
-  const driver = new RecordingDriver();
-
-  const db = new Kysely<Database>({
-    dialect: {
-      createAdapter: () => new PostgresAdapter(),
-      createDriver: () => driver,
-      createIntrospector: (instance) => new PostgresIntrospector(instance),
-      createQueryCompiler: () => new PostgresQueryCompiler(),
-    },
-  });
+  const recorder = new RecordingAdapterFactory();
+  const db = new PrismaClient({ adapter: recorder });
 
   /** The statement that mentions the table, and not the session setup. */
-  const statementAbout = (table: string): string => {
-    const found = driver.statements.filter(
-      (sql) => sql.includes(`"${table}"`) && !sql.includes('set_config'),
-    );
+  const statementAbout = (table: string): RecordedStatement => {
+    const found = recorder.matching(table).filter((sql) => !sql.sql.includes('set_config'));
 
     expect(found.length).toBeGreaterThan(0);
 
@@ -74,13 +41,63 @@ function recording() {
   };
 
   /** The values that statement was given. */
-  const parametersAbout = (table: string): unknown[] => {
-    const index = driver.statements.lastIndexOf(statementAbout(table));
+  const parametersAbout = (table: string): unknown[] => statementAbout(table).parameters;
 
-    return driver.parameters[index] ?? [];
-  };
+  return { db, recorder, statementAbout, parametersAbout };
+}
 
-  return { db, statements: driver.statements, statementAbout, parametersAbout };
+/**
+ * The assignments a statement makes to a row.
+ *
+ * Prisma's `update` and `upsert` both end in a `RETURNING` clause that
+ * names every column of the row, so the whole statement says more than
+ * the write did. The rules below are about the write, so the write is
+ * what is read: the assignments, and not the clause that follows them.
+ *
+ * The `SET` of an upsert is the one under `ON CONFLICT`, which is the
+ * part that rewrites a row that is already there.
+ */
+function assignments(sql: string): string {
+  const afterSet = sql.slice(sql.lastIndexOf(' SET ') + ' SET '.length);
+
+  return afterSet.replace(/ WHERE .*$/s, '').replace(/ RETURNING .*$/s, '');
+}
+
+/**
+ * The value a statement bound to a column.
+ *
+ * The rule is about the value that goes into the column, not about the
+ * column being named, so the placeholder in the clause is followed back
+ * to the parameter it stands for.
+ */
+function boundValue(statement: RecordedStatement, clause: string, column: string): unknown {
+  const placeholder = clause.match(new RegExp(`"${column}" = \\$([0-9]+)`))?.[1];
+
+  expect(placeholder).toBeDefined();
+
+  return statement.parameters[Number(placeholder) - 1];
+}
+
+/**
+ * Run a write and let the recorder's answer be what it is.
+ *
+ * The recorder answers every query with no rows, and a write that
+ * returns the row it wrote is told by Prisma that no record was found
+ * (`P2025`). The statement was recorded before the answer was read, so
+ * the rule the test is about can still be checked: only the answer is
+ * missing, not the statement.
+ */
+async function write(fn: () => Promise<unknown>): Promise<void> {
+  try {
+    await fn();
+  } catch (error) {
+    const lostTheRow =
+      error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+
+    if (!lostTheRow) {
+      throw error;
+    }
+  }
 }
 
 const user: AuthenticatedUser = {
@@ -109,9 +126,9 @@ describe('the write columns of an article', () => {
   it('leaves the publication columns alone when none is supplied', async () => {
     const { db, statementAbout } = recording();
 
-    await new ArticleRepository(db).setStatus(user, 'a1', 'outdated');
+    await write(() => new ArticleRepository(db).setStatus(user, 'a1', 'outdated'));
 
-    const sql = statementAbout('articles');
+    const sql = assignments(statementAbout('articles').sql);
 
     expect(sql).not.toContain('published_at');
     expect(sql).not.toContain('published_by');
@@ -121,12 +138,14 @@ describe('the write columns of an article', () => {
   it('writes the publication columns when one is supplied', async () => {
     const { db, statementAbout } = recording();
 
-    await new ArticleRepository(db).setStatus(user, 'a1', 'published', {
-      at: new Date('2026-03-01T00:00:00Z'),
-      by: 'u1',
-    });
+    await write(() =>
+      new ArticleRepository(db).setStatus(user, 'a1', 'published', {
+        at: new Date('2026-03-01T00:00:00Z'),
+        by: 'u1',
+      }),
+    );
 
-    const sql = statementAbout('articles');
+    const sql = assignments(statementAbout('articles').sql);
 
     expect(sql).toContain('published_at');
     expect(sql).toContain('published_by');
@@ -148,9 +167,17 @@ describe('the rows a search-history read returns', () => {
 
     await new AnalyticsRepository(db).mySearches(user, 25);
 
-    const sql = statementAbout('search_queries');
+    const statement = statementAbout('search_queries');
+    const sql = statement.sql;
 
     expect(sql).toContain('created_by');
+
+    // The filter is on the caller's own rows, so the value it is given
+    // is the caller's id and not a constant.
+    const placeholder = sql.match(/created_by" = \$([0-9]+)/)?.[1];
+
+    expect(placeholder).toBeDefined();
+    expect(statement.parameters[Number(placeholder) - 1]).toBe(user.id);
   });
 });
 
@@ -170,31 +197,45 @@ describe('the provenance of a client grant', () => {
    * manual grant.
    */
   it('records a hand-made grant as manual, even on an existing row', async () => {
-    const { db, statementAbout, parametersAbout } = recording();
+    const { db, statementAbout } = recording();
 
     await new ClientAccessRepository(db).grant(user, 'u2', 'c1');
 
-    const sql = statementAbout('user_client_access');
+    const statement = statementAbout('user_client_access');
+    const sql = statement.sql;
+
+    // The write is an upsert, so the existing row is rewritten rather
+    // than left as it was.
+    expect(sql).toContain('ON CONFLICT');
+
+    const update = assignments(sql);
 
     // The source is set on conflict, not only on insert.
-    expect(sql).toMatch(/do update set .*"source" = /);
-    expect(parametersAbout('user_client_access')).toContain('manual');
+    expect(update).toContain('"source" =');
+    expect(boundValue(statement, update, 'source')).toBe('manual');
   });
 
   it('keeps a manual grant manual when a group revives it', async () => {
-    const { db, statementAbout, parametersAbout } = recording();
+    const { db, statementAbout } = recording();
 
     await new IdentityRepository(db).grantFromGroup('u2', 'c1');
 
-    const sql = statementAbout('user_client_access');
+    const statement = statementAbout('user_client_access');
+    const sql = statement.sql;
 
-    expect(sql).toMatch(/do update set .*"source" = /);
+    expect(sql).toContain('DO UPDATE SET');
+
+    const update = assignments(sql);
 
     // The rule: a manual grant stays manual, and anything else becomes
     // a group grant. The expression is in the statement itself, because
     // it is a comparison against the existing row and not a value.
-    expect(sql).toContain("'manual'");
-    expect(sql).toContain("'keycloak'");
-    expect(parametersAbout('user_client_access')).toContain('keycloak');
+    expect(update).toContain("user_client_access.source = 'manual'");
+    expect(update).toContain("THEN 'manual'");
+    expect(update).toContain("ELSE 'keycloak'");
+
+    // The row that is written is a group grant, so the source it is
+    // given is the identity provider's.
+    expect(sql).toMatch(/VALUES \([^)]*'keycloak'/);
   });
 });
