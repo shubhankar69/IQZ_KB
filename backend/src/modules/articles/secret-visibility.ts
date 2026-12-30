@@ -1,6 +1,5 @@
-import { sql, type ExpressionBuilder, type RawBuilder } from 'kysely';
+import { Prisma } from '@prisma/client';
 import { canCurate } from '../../shared';
-import type { Database } from '../../db/types';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
 /**
@@ -34,18 +33,47 @@ export function seesEverySecret(user: AuthenticatedUser): boolean {
 }
 
 /**
- * The clause, for a query written as raw SQL.
+ * The quoted alias of a table, for a clause written as raw SQL.
  *
  * The alias is the table's name in that query: `a` in the search and in
  * the related-article query, `articles` where the query is built with the
- * query builder. It goes through `sql.id` rather than into the template
- * as text, so it is quoted as an identifier and cannot be anything else.
+ * query builder. It is one of two fixed strings, so it is quoted here
+ * rather than carried into the template as text, and a query that names
+ * it cannot be anything else.
+ *
+ * The columns are quoted with it, so that the clause names the same
+ * identifiers the rest of the query does.
+ */
+const ALIASES = {
+  a: {
+    table: '"a"',
+    classification: '"a"."classification"',
+    created_by: '"a"."created_by"',
+  },
+  articles: {
+    table: '"articles"',
+    classification: '"articles"."classification"',
+    created_by: '"articles"."created_by"',
+  },
+} as const;
+
+/**
+ * The clause, for a query written as raw SQL.
+ *
+ * It is a fragment rather than a whole statement, so it can be dropped
+ * into a `WHERE` that has other conditions in it.
+ *
+ * The identifiers go in as raw SQL and not as parameters. A string put
+ * into a `Prisma.sql` template is bound as a value, and a column name
+ * bound as a value is a placeholder where a name belongs.
  */
 export function secretScopeSql(
   user: AuthenticatedUser,
-  alias: 'a' | 'articles',
-): RawBuilder<unknown> {
-  return sql`(${sql.id(alias, 'classification')} <> 'secret' OR ${sql.id(alias, 'created_by')} = ${user.id}::uuid)`;
+  alias: keyof typeof ALIASES,
+): Prisma.Sql {
+  const identifiers = ALIASES[alias];
+
+  return Prisma.sql`(${Prisma.raw(identifiers.classification)} <> 'secret' OR ${Prisma.raw(identifiers.created_by)} = ${user.id}::uuid)`;
 }
 
 /**
@@ -55,10 +83,8 @@ export function secretScopeSql(
  * query over the articles table can carry it without dropping to raw
  * SQL.
  */
-export function secretScopePredicate(user: AuthenticatedUser) {
-  return (eb: ExpressionBuilder<Database, 'articles'>) =>
-    eb.or([
-      eb('classification', '!=', 'secret'),
-      eb('created_by', '=', user.id),
-    ]);
+export function secretScopePredicate(user: AuthenticatedUser): Prisma.articlesWhereInput {
+  return {
+    OR: [{ classification: { not: 'secret' } }, { created_by: user.id }],
+  };
 }

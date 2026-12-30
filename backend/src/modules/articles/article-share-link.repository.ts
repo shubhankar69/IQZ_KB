@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
-import type { ArticleShareLinkSelect, Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
+import type { ArticleShareLinkSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp } from '../../db/audit-columns';
 import { currentShareTokenHash } from '../../common/share-token';
@@ -17,32 +17,29 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class ArticleShareLinkRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * A new link for an article.
    *
-   * The hash goes in and never comes out: nothing here selects
-   * `token_hash`, so a row read by this repository cannot be turned back
+   * The hash goes in and does not come out as a link: the row carries the
+   * SHA-256 of the token, and a hash cannot be turned back into the token
+   * that made it, so a row read by this repository cannot be turned back
    * into a working link.
    */
   async create(
     user: AuthenticatedUser,
     values: { articleId: string; tokenHash: string },
   ): Promise<ArticleShareLinkSelect> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('article_share_links')
-        .values({
+    return withUser(this.db, user.id, (tx) =>
+      tx.article_share_links.create({
+        data: {
           article_id: values.articleId,
           token_hash: values.tokenHash,
           ...createStamp(user.id),
-        })
-        .returningAll()
-        .execute(),
+        },
+      }),
     );
-
-    return rows[0]!;
   }
 
   /**
@@ -56,14 +53,11 @@ export class ArticleShareLinkRepository {
     user: AuthenticatedUser,
     articleId: string,
   ): Promise<ArticleShareLinkSelect[]> {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('article_share_links')
-        .where('article_id', '=', articleId)
-        .where('deleted_at', 'is', null)
-        .selectAll()
-        .orderBy('created_at', 'desc')
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.article_share_links.findMany({
+        where: { article_id: articleId, deleted_at: null },
+        orderBy: { created_at: 'desc' },
+      }),
     );
   }
 
@@ -75,18 +69,14 @@ export class ArticleShareLinkRepository {
    * was no live link with that id on that article.
    */
   async revoke(user: AuthenticatedUser, articleId: string, linkId: string): Promise<boolean> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('article_share_links')
-        .set(deleteStamp(user.id))
-        .where('id', '=', linkId)
-        .where('article_id', '=', articleId)
-        .where('deleted_at', 'is', null)
-        .returning('id')
-        .execute(),
+    const result = await withUser(this.db, user.id, (tx) =>
+      tx.article_share_links.updateMany({
+        where: { id: linkId, article_id: articleId, deleted_at: null },
+        data: deleteStamp(user.id),
+      }),
     );
 
-    return rows.length > 0;
+    return result.count > 0;
   }
 
   /**
@@ -100,10 +90,10 @@ export class ArticleShareLinkRepository {
   async idForCurrentToken(user: AuthenticatedUser): Promise<string | null> {
     if (!currentShareTokenHash()) return null;
 
-    const result = await withUser(this.db, user.id, (trx) =>
-      sql<{ id: string | null }>`select app_current_share_link_id() as id`.execute(trx),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.$queryRaw<{ id: string | null }[]>`select app_current_share_link_id() as id`,
     );
 
-    return result.rows[0]?.id ?? null;
+    return rows[0]?.id ?? null;
   }
 }

@@ -3,8 +3,7 @@ import { SecurityAuditLoggerService } from './security-audit-logger.service';
 import { MetricsService } from './metrics/metrics.service';
 import { AuditService } from '../db/audit.service';
 import type { PinoLogger } from 'nestjs-pino';
-import type { Kysely } from 'kysely';
-import type { Database } from '../db/types';
+import type { PrismaClient } from '@prisma/client';
 
 /**
  * The security events.
@@ -14,6 +13,23 @@ import type { Database } from '../db/types';
  * goes where, and what happens when a write fails, are the ones under
  * test here.
  */
+
+/**
+ * A database whose audit write fails.
+ *
+ * The audit service writes the row with `createMany`, which asks for
+ * nothing back, and this is the write that fails.
+ */
+function failingAuditDatabase(): PrismaClient {
+  return {
+    audit_log: {
+      createMany: async () => {
+        throw new Error('the audit table is busy');
+      },
+    },
+  } as unknown as PrismaClient;
+}
+
 function build() {
   const written: unknown[][] = [];
 
@@ -124,15 +140,7 @@ describe('the security events', () => {
     } as unknown as PinoLogger;
 
     (service as unknown as { audit: AuditService }).audit = new AuditService(
-      {
-        insertInto: () => ({
-          values: () => ({
-            execute: async () => {
-              throw new Error('the audit table is busy');
-            },
-          }),
-        }),
-      } as unknown as Kysely<Database>,
+      failingAuditDatabase(),
       auditLogger,
       new MetricsService(),
     );
@@ -297,15 +305,7 @@ describe('the counters', () => {
     const metrics = new MetricsService();
 
     (service as unknown as { audit: AuditService }).audit = new AuditService(
-      {
-        insertInto: () => ({
-          values: () => ({
-            execute: async () => {
-              throw new Error('the audit table is busy');
-            },
-          }),
-        }),
-      } as unknown as Kysely<Database>,
+      failingAuditDatabase(),
       {
         info: vi.fn(),
         warn: vi.fn(),

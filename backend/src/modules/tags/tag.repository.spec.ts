@@ -1,12 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-} from 'kysely';
-import type { Database } from '../../db/types';
 import { insertTagQuery } from './tag.repository';
 
 /**
@@ -21,24 +13,16 @@ import { insertTagQuery } from './tag.repository';
  * Without it there is no index to infer, and the insert fails with "there
  * is no unique or exclusion constraint matching the ON CONFLICT
  * specification": a 500 for a tag the author simply typed. That is not a
- * type error and not a unit-testable behaviour, so the SQL is compiled and
- * read.
+ * type error and not a unit-testable behaviour, so the SQL is read.
+ *
+ * The statement is a Prisma fragment, so it is read without a database:
+ * the SQL carries `?` for the placeholders and the values are beside it.
  */
-
-const db = new Kysely<Database>({
-  dialect: {
-    createAdapter: () => new PostgresAdapter(),
-    createDriver: () => new DummyDriver(),
-    createIntrospector: (instance) => new PostgresIntrospector(instance),
-    createQueryCompiler: () => new PostgresQueryCompiler(),
-  },
-});
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 
 function compiledSql(): string {
   return insertTagQuery(
-    db,
     {
       slug: 'connection-pool',
       display_name: 'Connection Pool',
@@ -46,9 +30,7 @@ function compiledSql(): string {
       is_canonical: false,
     },
     USER_ID,
-  )
-    .compile()
-    .sql.replace(/\s+/g, ' ')
+  ).sql.replace(/\s+/g, ' ')
     .trim();
 }
 

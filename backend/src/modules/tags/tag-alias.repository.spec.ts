@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
-import { fakeLogger } from '../../common/testing/log-doubles';
-import type { Database } from '../../db/types';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { TagAliasRepository } from './tag-alias.repository';
 
@@ -32,6 +32,8 @@ const hasDatabase = Boolean(appUrl && migrationUrl);
 
 describe.skipIf(!hasDatabase)('the aliases that point at a tag', () => {
   let admin: Client;
+  let db: PrismaClient;
+  let pool: Pool;
   let repository: TagAliasRepository;
   let reader: AuthenticatedUser;
   let tagId: string;
@@ -74,9 +76,8 @@ describe.skipIf(!hasDatabase)('the aliases that point at a tag', () => {
     aliasSlug = `an-alias-${Date.now()}`;
     otherAliasSlug = `another-alias-${Date.now()}`;
 
-    const { createDatabase } = await import('../../db/database');
-    const { loadConfig } = await import('../../config/configuration');
-    const db = createDatabase(loadConfig(), fakeLogger());
+    pool = new Pool({ connectionString: appUrl });
+    db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     repository = new TagAliasRepository(db);
 
@@ -100,6 +101,8 @@ describe.skipIf(!hasDatabase)('the aliases that point at a tag', () => {
       await admin.query('delete from tag_aliases where alias_slug = $1', [otherAliasSlug]);
     }
 
+    await db.$disconnect();
+    await pool.end();
     await admin.end();
   });
 

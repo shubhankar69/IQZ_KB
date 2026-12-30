@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql, type ExpressionBuilder, type RawBuilder } from 'kysely';
+import { Prisma, PrismaClient } from '@prisma/client';
 import type { AuditEntityType } from '../../shared';
-import type { Database } from '../../db/types';
 import { withUser } from '../../db/database';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import type { AuditFilters } from './admin.types';
@@ -38,10 +37,14 @@ type EntityType = keyof typeof ENTITY_TABLES;
  */
 @Injectable()
 export class AuditLogRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * A page of the log, newest first.
+   *
+   * The read is subject to the policy on `audit_log`, which admits
+   * administrators only, so a reader who is not one is given an empty
+   * page rather than the log.
    */
   async list(
     user: AuthenticatedUser,
@@ -50,7 +53,7 @@ export class AuditLogRepository {
     offset: number,
   ): Promise<
     Array<{
-      id: string | number;
+      id: string | number | bigint;
       actor_id: string | null;
       action: string;
       entity_type: string;
@@ -60,68 +63,75 @@ export class AuditLogRepository {
       actor_name: string | null;
     }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('audit_log')
-        .leftJoin('users', 'users.id', 'audit_log.actor_id')
-        .select([
-          'audit_log.id',
-          'audit_log.actor_id',
-          'audit_log.action',
-          'audit_log.entity_type',
-          'audit_log.entity_id',
-          'audit_log.meta',
-          'audit_log.created_at',
-          'users.display_name as actor_name',
-        ])
-        .where(this.filterOn(filters))
-        .orderBy('audit_log.created_at', 'desc')
-        .limit(limit)
-        .offset(offset)
-        .execute(),
-    );
+    return withUser(this.db, user.id, async (tx) => {
+      const rows = await tx.audit_log.findMany({
+        where: this.filterOn(filters),
+        select: {
+          id: true,
+          actor_id: true,
+          action: true,
+          entity_type: true,
+          entity_id: true,
+          meta: true,
+          created_at: true,
+          /**
+           * The name of the actor. The join the query used to make is the
+           * one Prisma makes here, and the name is flattened back onto
+           * the row so that the console reads the row the way it always
+           * has.
+           */
+          users: { select: { display_name: true } },
+        },
+        orderBy: { created_at: 'desc' },
+        take: limit,
+        skip: offset,
+      });
+
+      return rows.map((row) => ({
+        id: row.id,
+        actor_id: row.actor_id,
+        action: row.action,
+        entity_type: row.entity_type,
+        entity_id: row.entity_id,
+        meta: (row.meta ?? {}) as Record<string, unknown>,
+        created_at: row.created_at,
+        actor_name: row.users?.display_name ?? null,
+      }));
+    });
   }
 
   /**
    * How many rows the filter matches.
    */
   async count(user: AuthenticatedUser, filters: AuditFilters): Promise<number> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('audit_log')
-        .select((eb) => eb.fn.count('id').as('n'))
-        .where(this.filterOn(filters))
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.audit_log.count({ where: this.filterOn(filters) }),
     );
-
-    return Number(rows[0]?.n ?? 0);
   }
 
   /**
    * The same filter, applied to both the page and the count: the count
    * has to describe the same set of rows the page does.
    *
-   * It is built as a Kysely expression rather than a helper that mutates
-   * the query, so the two queries cannot drift apart.
+   * It is built as a where clause rather than a helper that mutates the
+   * query, so the two queries cannot drift apart.
    */
-  private filterOn(filters: AuditFilters) {
-    return (eb: ExpressionBuilder<any, any>) => {
-      const conditions = [];
+  private filterOn(filters: AuditFilters): Prisma.audit_logWhereInput {
+    const where: Prisma.audit_logWhereInput = {};
 
-      if (filters.action) {
-        conditions.push(eb('audit_log.action', '=', filters.action));
-      }
-      if (filters.actorId) {
-        conditions.push(eb('audit_log.actor_id', '=', filters.actorId));
-      }
-      if (filters.entityType) {
-        conditions.push(eb('audit_log.entity_type', '=', filters.entityType));
-      }
+    if (filters.action) {
+      where.action = filters.action;
+    }
+    if (filters.actorId) {
+      where.actor_id = filters.actorId;
+    }
+    if (filters.entityType) {
+      where.entity_type = filters.entityType;
+    }
 
-      // No filter means no restriction, which is the same as a filter that
-      // matches everything.
-      return eb.and(conditions);
-    };
+    // No filter means no restriction, which is the same as a filter that
+    // matches everything.
+    return where;
   }
 
   /**
@@ -154,24 +164,31 @@ export class AuditLogRepository {
 
     if (idsByType.size === 0) return labels;
 
-    const parts: RawBuilder<{ id: string; label: string }>[] = [];
+    const parts: Prisma.Sql[] = [];
 
     for (const [type, ids] of idsByType) {
       const { table, column } = ENTITY_TABLES[type];
+
+      /**
+       * The table and the column are identifiers, and they come from the
+       * allow-list above rather than from the caller, so they are
+       * written as identifiers (quoted, so that they cannot be read as
+       * anything else) and never as values.
+       */
       parts.push(
-        sql`
-          SELECT id::text AS id, ${sql.raw(column)} AS label
-            FROM ${sql.raw(table)}
-           WHERE id IN (${sql.join(ids.map((id) => sql`${id}::uuid`))})
+        Prisma.sql`
+          SELECT id::text AS id, ${Prisma.raw(`"${column}"`)} AS label
+            FROM ${Prisma.raw(`"${table}"`)}
+           WHERE id IN (${Prisma.join(ids.map((id) => Prisma.sql`${id}::uuid`))})
         `,
       );
     }
 
-    const result = await withUser(this.db, user.id, (trx) =>
-      sql<{ id: string; label: string }>`${sql.join(parts, sql` UNION ALL `)}`.execute(trx),
-    ).catch(() => ({ rows: [] as Array<{ id: string; label: string }> }));
+    const result = await withUser(this.db, user.id, (tx) =>
+      tx.$queryRaw<Array<{ id: string; label: string }>>`${Prisma.join(parts, ' UNION ALL ')}`,
+    ).catch(() => [] as Array<{ id: string; label: string }>);
 
-    for (const row of result.rows) labels.set(row.id, row.label);
+    for (const row of result) labels.set(row.id, row.label);
     return labels;
   }
 }

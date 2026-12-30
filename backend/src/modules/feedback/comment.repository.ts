@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { CommentSelect, Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
+import type { CommentSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp } from '../../db/audit-columns';
 import { displayNames } from '../../db/display-names';
@@ -16,7 +16,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class CommentRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The display names of the given users, keyed by user id.
@@ -46,23 +46,17 @@ export class CommentRepository {
     user: AuthenticatedUser,
     articleId: string,
   ): Promise<{ rows: CommentSelect[]; total: number }> {
-    return withUser(this.db, user.id, async (trx) => {
-      const rows = await trx
-        .selectFrom('comments')
-        .where('comments.deleted_at', 'is', null)
-        .selectAll()
-        .where('comments.article_id', '=', articleId)
-        .orderBy('comments.created_at')
-        .execute();
+    return withUser(this.db, user.id, async (tx) => {
+      const rows = await tx.comments.findMany({
+        where: { deleted_at: null, article_id: articleId },
+        orderBy: { created_at: 'asc' },
+      });
 
-      const count = await trx
-        .selectFrom('comments')
-        .where('comments.deleted_at', 'is', null)
-        .where('comments.article_id', '=', articleId)
-        .select((eb) => eb.fn.countAll().as('n'))
-        .execute();
+      const total = await tx.comments.count({
+        where: { deleted_at: null, article_id: articleId },
+      });
 
-      return { rows, total: Number(count[0]?.n ?? 0) };
+      return { rows, total };
     });
   }
 
@@ -73,16 +67,13 @@ export class CommentRepository {
    * comment on an article the reader cannot open is not found here.
    */
   async findById(user: AuthenticatedUser, id: string): Promise<CommentSelect | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('comments')
-        .where('comments.deleted_at', 'is', null)
-        .where('comments.id', '=', id)
-        .selectAll()
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.comments.findFirst({
+        where: { deleted_at: null, id },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   async create(
@@ -91,20 +82,16 @@ export class CommentRepository {
     bodyMd: string,
     parentId: string | null,
   ): Promise<CommentSelect> {
-    const created = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('comments')
-        .values({
+    return withUser(this.db, user.id, (tx) =>
+      tx.comments.create({
+        data: {
           article_id: articleId,
           parent_id: parentId,
           body_md: bodyMd,
           ...createStamp(user.id),
-        })
-        .returningAll()
-        .execute(),
+        },
+      }),
     );
-
-    return created[0]!;
   }
 
   /**
@@ -121,12 +108,15 @@ export class CommentRepository {
    * the question does not make the answer wrong.
    */
   async softDelete(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('comments')
-        .set(deleteStamp(user.id))
-        .where('id', '=', id)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * Many, not one, so that taking off a comment that is not there is
+       * still the absence of one rather than an error.
+       */
+      tx.comments.updateMany({
+        where: { id },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 }

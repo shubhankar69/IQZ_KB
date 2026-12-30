@@ -202,7 +202,7 @@ export class TagTaxonomyService {
     const row = await this.tags.findById(user, tagId);
     if (!row) throw new NotFoundException('Tag not found');
 
-    const update: Record<string, unknown> = {};
+    const update: Parameters<TagRepository['update']>[2] = {};
 
     if (patch.displayName !== undefined) {
       const displayName = patch.displayName.trim();

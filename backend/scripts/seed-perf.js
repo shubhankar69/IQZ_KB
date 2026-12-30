@@ -2609,7 +2609,7 @@ async function seed() {
         project_id: projectId,
         version_scope: content.versionScope ?? null,
         status,
-        author_id: author.id,
+        created_by: author.id,
         published_by: status === 'published' ? author.id : null,
         published_at: publishedAt,
         view_count: randInt(0, 480),
@@ -2627,7 +2627,7 @@ async function seed() {
       [
         'slug', 'title', 'symptom', 'error_signature', 'error_fingerprint',
         'root_cause', 'solution_md', 'code_text', 'classification', 'client_id',
-        'project_id', 'version_scope', 'status', 'author_id', 'published_by',
+        'project_id', 'version_scope', 'status', 'created_by', 'published_by',
         'published_at', 'view_count', 'created_at', 'updated_at',
       ],
       articleRows,
@@ -2714,7 +2714,7 @@ async function seed() {
 
         verificationRows.push({
           article_id: articleIds[index],
-          user_id: perfUsers[randInt(0, perfUsers.length - 1)].id,
+          created_by: perfUsers[randInt(0, perfUsers.length - 1)].id,
           outcome,
           note: outcome === 'worked' ? '' : pick([
             'Still failing on 3.2.5: the fix worked once we also raised the pool size.',
@@ -2728,25 +2728,25 @@ async function seed() {
       }
     });
 
-    // The UNIQUE (article_id, user_id) constraint means a random user can
+    // The UNIQUE (article_id, created_by) constraint means a random user can
     // collide; drop the duplicates rather than failing the insert.
     await client.query(
       `CREATE TEMP TABLE _verifications AS SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::text[], $5::timestamptz[])
-         AS t(article_id, user_id, outcome, note, created_at)`,
+         AS t(article_id, created_by, outcome, note, created_at)`,
       [
         verificationRows.map((r) => r.article_id),
-        verificationRows.map((r) => r.user_id),
+        verificationRows.map((r) => r.created_by),
         verificationRows.map((r) => r.outcome),
         verificationRows.map((r) => r.note),
         verificationRows.map((r) => r.created_at),
       ],
     );
     await client.query(
-      `INSERT INTO verifications (article_id, user_id, outcome, note, created_at)
-       SELECT DISTINCT ON (article_id, user_id)
-              article_id, user_id, outcome::verification_outcome, note, created_at
+      `INSERT INTO verifications (article_id, created_by, outcome, note, created_at)
+       SELECT DISTINCT ON (article_id, created_by)
+              article_id, created_by, outcome::verification_outcome, note, created_at
          FROM _verifications
-        ORDER BY article_id, user_id, created_at`,
+        ORDER BY article_id, created_by, created_at`,
     );
     await client.query('DROP TABLE _verifications');
 
@@ -2772,7 +2772,7 @@ async function seed() {
       const articleIndex = randInt(0, articleIds.length - 1);
       const row = {
         article_id: articleIds[articleIndex],
-        user_id: perfUsers[randInt(0, perfUsers.length - 1)].id,
+        created_by: perfUsers[randInt(0, perfUsers.length - 1)].id,
         parent_id: null,
         body_md: pick(COMMENT_BODIES),
         created_at: daysAgo(randInt(1, 300)),
@@ -2783,7 +2783,7 @@ async function seed() {
     const commentIds = await insertManyReturning(
       client,
       'comments',
-      ['article_id', 'user_id', 'parent_id', 'body_md', 'created_at'],
+      ['article_id', 'created_by', 'parent_id', 'body_md', 'created_at'],
       commentRows,
       'id',
     );
@@ -2792,7 +2792,7 @@ async function seed() {
     for (let i = 0; i < Math.floor(commentRows.length / 6); i++) {
       threadedComments.push({
         article_id: commentRows[randInt(0, commentRows.length - 1)].article_id,
-        user_id: perfUsers[randInt(0, perfUsers.length - 1)].id,
+        created_by: perfUsers[randInt(0, perfUsers.length - 1)].id,
         parent_id: commentIds[randInt(0, commentIds.length - 1)],
         body_md: pick(COMMENT_BODIES),
         created_at: daysAgo(randInt(1, 200)),
@@ -2801,7 +2801,7 @@ async function seed() {
     await insertMany(
       client,
       'comments',
-      ['article_id', 'user_id', 'parent_id', 'body_md', 'created_at'],
+      ['article_id', 'created_by', 'parent_id', 'body_md', 'created_at'],
       threadedComments,
     );
 
@@ -2815,7 +2815,7 @@ async function seed() {
       if (bookmarked.has(key)) continue;
       bookmarked.add(key);
       bookmarkRows.push({
-        user_id: userId,
+        created_by: userId,
         article_id: articleId,
         created_at: daysAgo(randInt(1, 200)),
       });
@@ -2823,7 +2823,7 @@ async function seed() {
     await insertMany(
       client,
       'bookmarks',
-      ['user_id', 'article_id', 'created_at'],
+      ['created_by', 'article_id', 'created_at'],
       bookmarkRows,
     );
 
@@ -2852,7 +2852,7 @@ async function seed() {
             'Added the regression test',
             'Updated for the newer version',
           ]),
-          edited_by: plan.author.id,
+          created_by: plan.author.id,
           created_at: daysAgo(randInt(1, 500)),
         });
       }
@@ -2860,7 +2860,7 @@ async function seed() {
     await insertMany(
       client,
       'article_revisions',
-      ['article_id', 'revision', 'snapshot', 'edit_summary', 'edited_by', 'created_at'],
+      ['article_id', 'revision', 'snapshot', 'edit_summary', 'created_by', 'created_at'],
       revisionRows,
     );
 
@@ -2979,7 +2979,7 @@ async function seed() {
           : perfUsers[randInt(0, perfUsers.length - 1)].id;
 
       searchRows.push({
-        user_id: userId,
+        created_by: userId,
         raw_query: raw.slice(0, 5000),
         normalized_query: raw.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 300),
         query_kind: kind,
@@ -2994,7 +2994,7 @@ async function seed() {
     const searchIds = await insertManyReturning(
       client,
       'search_queries',
-      ['user_id', 'raw_query', 'normalized_query', 'query_kind', 'filters', 'result_count', 'created_at'],
+      ['created_by', 'raw_query', 'normalized_query', 'query_kind', 'filters', 'result_count', 'created_at'],
       searchRows,
       'id',
     );

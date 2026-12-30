@@ -38,7 +38,7 @@ IQZ KB is an internal developer knowledge base for IQZ. Developers working acros
 |---|---|
 | Backend | NestJS (Node 22 LTS), TypeScript, REST + OpenAPI (`@nestjs/swagger`) |
 | Frontend | React 18 + TypeScript + Vite, React Router, TanStack Query, Tailwind + shadcn/ui |
-| Data access | Kysely (typed SQL builder) + Knex migrations |
+| Data access | Prisma (typed client + raw SQL) + Prisma Migrate |
 | Database | PostgreSQL 16 (Cloud SQL in GCP, local Docker in dev) |
 | Search | PostgreSQL full-text (`tsvector`) + `pg_trgm` + error fingerprint, all in the primary DB |
 | Auth | Keycloak (cloud) as OIDC provider; the SPA holds a bearer token and the API is an OAuth2 resource server. Roles are **client** roles on `iqz-kb-web` |
@@ -222,7 +222,7 @@ There is no `scope` column, and no check constraint tying scope to classificatio
 
 ### The audit columns
 
-**Every table carries the same six columns** (`created_at`, `created_by`, `updated_at`, `updated_by`, `deleted_at`, `deleted_by`) so that every row can say who made it, who last changed it, and who removed it. The exceptions are the two knex tables and `audit_log`, which is append-only by design: a log row is an immutable record of something that happened, so "when was this last changed" has no answer to give.
+**Every table carries the same six columns** (`created_at`, `created_by`, `updated_at`, `updated_by`, `deleted_at`, `deleted_by`) so that every row can say who made it, who last changed it, and who removed it. The exceptions are `audit_log`, which is append-only by design,: a log row is an immutable record of something that happened, so "when was this last changed" has no answer to give.
 
 The actor columns the tables already had (`articles.author_id`, `comments.user_id`, `attachments.uploader_id`, `article_revisions.edited_by`) were **renamed** to `created_by` rather than copied into it. Two columns that mean the same thing is how a table ends up with two different answers to "who wrote this", and the copy is the one that is wrong.
 
@@ -897,7 +897,7 @@ iqz-kb/
 │  │     │  ├─ analytics/     unmet demand, coverage
 │  │     │  ├─ browse/        the client → project → articles tree
 │  │     │  └─ admin/         users, access grants, audit log
-│  │     ├─ db/               Kysely setup, migrations, RLS helpers
+│  │     ├─ db/               Prisma setup, RLS helpers
 │  │     └─ common/           guards, decorators, filters, errors
 │  └─ web/                    React + Vite
 │     └─ src/
@@ -1205,7 +1205,7 @@ the drift would show as a button that the API refuses.
 Within a module, the layers are strict:
 
 ```
-Controller  →  Service  →  Repository  →  Kysely
+Controller  →  Service  →  Repository  →  Prisma
    HTTP         policy      rows
 ```
 
@@ -1448,11 +1448,19 @@ The principles are only worth stating if they are checkable.
   so it is checked:
 
   ```
-  grep -rn 'selectFrom\|insertInto\|updateTable\|deleteFrom' \
+  grep -rnE 'selectFrom|insertInto|updateTable|deleteFrom|\.findMany|\.findFirst|\.findUnique|\.createMany|\.create\(\{|\.update\(\{|\.upsert\(\{|\.deleteMany|\.delete\(\{' \
     backend/src/modules --include='*.service.ts'
   ```
 
   It returns nothing. No service writes SQL.
+
+  It names both query builders: the Kysely methods the system used to
+  have, and the Prisma ones it has now. A service that calls `findMany`
+  is a service that builds a query, and the rows belong to a repository.
+
+  It is a regular expression, because a basic grep reads `\{` as the
+  start of an interval and fails on it, and a grep that fails is a grep
+  that passes everything.
 - **Another grep.** The rule that the API sends data rather than markup is
   checkable too, so it is checked:
 

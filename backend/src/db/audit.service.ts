@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import type { AuditAction, AuditEntityType } from '../shared';
 import { describeError } from '../common/logging/sanitize';
 import { currentRequestId } from '../common/logging/request-context';
 import { MetricsService } from '../common/metrics/metrics.service';
-import type { Database } from './types';
 
 /**
  * Writing to the audit log.
@@ -34,7 +33,7 @@ import type { Database } from './types';
 @Injectable()
 export class AuditService {
   constructor(
-    private readonly db: Kysely<Database>,
+    private readonly db: PrismaClient,
     private readonly logger: PinoLogger,
     private readonly metrics: MetricsService,
   ) {}
@@ -51,6 +50,10 @@ export class AuditService {
    * and an `INSERT ... RETURNING` applies that policy to the row it
    * returns, so an insert that asked for the id back would fail for
    * every caller who is not one. See migration 025.
+   *
+   * `createMany` is what does that. `create` returns the row it made,
+   * which is the same thing as asking for it back, and it would fail for
+   * the same reason.
    */
   async record(
     actorId: string | null,
@@ -59,16 +62,15 @@ export class AuditService {
     entityId: string | null,
     meta: Record<string, unknown> = {},
   ): Promise<void> {
-    await this.db
-      .insertInto('audit_log')
-      .values({
+    await this.db.audit_log.createMany({
+      data: {
         actor_id: actorId,
         action,
         entity_type: entityType,
         entity_id: entityId,
-        meta,
-      })
-      .execute();
+        meta: meta as Prisma.InputJsonValue,
+      },
+    });
   }
 
   /**

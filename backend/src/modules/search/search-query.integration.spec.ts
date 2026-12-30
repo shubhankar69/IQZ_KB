@@ -1,14 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-} from 'kysely';
 import { loadEnvFile } from '../../config/env';
-import type { Database } from '../../db/types';
+import { toPositional } from '../../common/testing/positional-sql';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { searchQuery } from './search-query';
 import type { ClassifiedQuery } from './search.types';
@@ -45,19 +38,6 @@ const appUrl = process.env.DATABASE_URL;
 const migrationUrl = process.env.DATABASE_MIGRATION_URL;
 
 const hasDatabase = Boolean(appUrl && migrationUrl);
-
-/**
- * A Kysely instance that compiles the query without a database. The
- * statement is run through `pg` directly.
- */
-const compiler = new Kysely<Database>({
-  dialect: {
-    createAdapter: () => new PostgresAdapter(),
-    createDriver: () => new DummyDriver(),
-    createIntrospector: (instance) => new PostgresIntrospector(instance),
-    createQueryCompiler: () => new PostgresQueryCompiler(),
-  },
-});
 
 /** The developer doing the search. */
 const READER = '22222222-2222-2222-2222-222222222222';
@@ -216,8 +196,8 @@ describe.skipIf(!hasDatabase)('the search against a database', () => {
       5,
     );
 
-    const { sql: text, parameters } = query.compile(compiler);
-    const plan = await admin.query(`EXPLAIN (ANALYZE, BUFFERS) ${text}`, parameters as unknown[]);
+    const { text, parameters } = toPositional(query);
+    const plan = await admin.query(`EXPLAIN (ANALYZE, BUFFERS) ${text}`, parameters);
     const rendered = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
 
     /**
@@ -250,7 +230,7 @@ describe.skipIf(!hasDatabase)('the search against a database', () => {
       5,
     );
 
-    const { sql: text, parameters } = query.compile(compiler);
+    const { text, parameters } = toPositional(query);
     const plan = await admin.query(`EXPLAIN (ANALYZE, BUFFERS) ${text}`, parameters as unknown[]);
     const rendered = plan.rows.map((row) => row['QUERY PLAN']).join('\n');
 
@@ -275,7 +255,7 @@ describe.skipIf(!hasDatabase)('the search against a database', () => {
       548,
       5,
     );
-    const { sql: text, parameters } = query.compile(compiler);
+    const { text, parameters } = toPositional(query);
 
     /**
      * Both sets of statements run in one transaction, at the
@@ -345,8 +325,8 @@ describe.skipIf(!hasDatabase)('the search against a database', () => {
       5,
     );
 
-    const { sql: text, parameters } = query.compile(compiler);
-    const rows = (await admin.query(text, parameters as unknown[])).rows as Array<{
+    const { text, parameters } = toPositional(query);
+    const rows = (await admin.query(text, parameters)).rows as Array<{
       kind: string;
       payload: Record<string, unknown>;
     }>;

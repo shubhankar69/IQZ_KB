@@ -6,37 +6,32 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { Kysely, PostgresDialect } from 'kysely';
-import { Pool } from 'pg';
+import { PrismaClient } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
-import { describeDatabaseError } from '../common/logging/sanitize';
 import { MetricsModule } from '../common/metrics/metrics.module';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/configuration';
-import { createDatabase } from './database';
 import { AuditService } from './audit.service';
 import { AuditRetentionService } from './audit-retention.service';
-import type { Database } from './types';
+import { createApplicationClient, createIdentityClient } from './prisma';
 import { IDENTITY_DB } from './tokens';
 
 /**
- * The Kysely instance is provided under the `Kysely` class token. Services
- * declare `constructor(private readonly db: Kysely<Database>)`, and because
- * TypeScript erases the generic parameter in the emitted design metadata,
- * Nest resolves the injection against the `Kysely` token.
+ * The Prisma client is provided under the `PrismaClient` class token.
+ * Repositories declare `constructor(private readonly db: PrismaClient)`,
+ * and Nest resolves the injection against that token.
  */
 @Injectable()
 class DatabaseLifecycle implements OnModuleInit, OnModuleDestroy {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   async onModuleInit(): Promise<void> {
     try {
       // Fail fast at startup rather than on the first request.
-      await this.db.selectFrom('users')
-        .where('users.deleted_at', 'is', null)
-        .select('id')
-        .limit(1)
-        .execute();
+      await this.db.users.findFirst({
+        where: { deleted_at: null },
+        select: { id: true },
+      });
     } catch (error) {
       throw new Error(
         'Could not reach the database. Check DATABASE_URL and make sure migrations have been run ' +
@@ -47,7 +42,7 @@ class DatabaseLifecycle implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.db.destroy();
+    await this.db.$disconnect();
   }
 }
 
@@ -56,31 +51,11 @@ class DatabaseLifecycle implements OnModuleInit, OnModuleDestroy {
  */
 @Injectable()
 class IdentityDatabaseLifecycle implements OnModuleDestroy {
-  constructor(@Inject(IDENTITY_DB) private readonly db: Kysely<Database>) {}
+  constructor(@Inject(IDENTITY_DB) private readonly db: PrismaClient) {}
 
   async onModuleDestroy(): Promise<void> {
-    await this.db.destroy();
+    await this.db.$disconnect();
   }
-}
-
-function createIdentityDatabase(config: AppConfig, logger: PinoLogger): Kysely<Database> {
-  const pool = new Pool({
-    connectionString: config.identityDatabaseUrl,
-    max: 5,
-    idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 10_000,
-  });
-
-  pool.on('error', (error) => {
-    logger.error({
-      event: 'db.pool_error',
-      outcome: 'error',
-      pool: 'identity',
-      ...describeDatabaseError(error),
-    });
-  });
-
-  return new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
 }
 
 @Global()
@@ -99,21 +74,22 @@ function createIdentityDatabase(config: AppConfig, logger: PinoLogger): Kysely<D
   ],
   providers: [
     {
-      provide: Kysely,
+      provide: PrismaClient,
       inject: [APP_CONFIG, PinoLogger],
-      useFactory: (config: AppConfig, logger: PinoLogger) => createDatabase(config, logger),
+      useFactory: (config: AppConfig, logger: PinoLogger) =>
+        createApplicationClient(config, logger).client,
     },
     {
       provide: IDENTITY_DB,
       inject: [APP_CONFIG, PinoLogger],
       useFactory: (config: AppConfig, logger: PinoLogger) =>
-        createIdentityDatabase(config, logger),
+        createIdentityClient(config, logger).client,
     },
     DatabaseLifecycle,
     IdentityDatabaseLifecycle,
     AuditService,
     AuditRetentionService,
   ],
-  exports: [Kysely, IDENTITY_DB, AuditService],
+  exports: [PrismaClient, IDENTITY_DB, AuditService],
 })
 export class DbModule {}

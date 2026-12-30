@@ -1,7 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PinoLogger } from 'nestjs-pino';
-import { Kysely, sql } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { APP_CONFIG } from '../../config/config.module';
 import { describeDatabaseError } from '../../common/logging/sanitize';
 import type { AppConfig } from '../../config/configuration';
@@ -39,7 +38,7 @@ export class SearchRetentionService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
-    private readonly db: Kysely<Database>,
+    private readonly db: PrismaClient,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly logger: PinoLogger,
   ) {}
@@ -69,11 +68,11 @@ export class SearchRetentionService implements OnModuleInit, OnModuleDestroy {
    */
   async sweep(): Promise<void> {
     try {
-      const rows = await sql<{ removed: number }>`
+      const rows = await this.db.$queryRaw<{ removed: number }[]>`
         select app_purge_search_analytics(${this.config.searchRetentionDays}::int) as removed
-      `.execute(this.db);
+      `;
 
-      const removed = Number(rows.rows[0]?.removed ?? 0);
+      const removed = Number(rows[0]?.removed ?? 0);
       if (removed > 0) {
         this.logger.info({
           event: 'search.analytics_purged',

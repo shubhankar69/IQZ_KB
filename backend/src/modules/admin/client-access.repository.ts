@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, undeleteStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -18,7 +17,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class ClientAccessRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The grants, with the name of the client they point at.
@@ -33,22 +32,49 @@ export class ClientAccessRepository {
       client_slug: string;
     }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('user_client_access')
-        .where('user_client_access.deleted_at', 'is', null)
-        .innerJoin('clients', 'clients.id', 'user_client_access.client_id')
-        .select([
-          'user_client_access.user_id',
-          'user_client_access.client_id',
-          'user_client_access.source',
-          'user_client_access.created_at',
-          'clients.name as client_name',
-          'clients.slug as client_slug',
-        ])
-        .orderBy('clients.name')
-        .execute(),
-    );
+    return withUser(this.db, user.id, async (tx) => {
+      const rows = await tx.user_client_access.findMany({
+        where: { deleted_at: null },
+        select: {
+          user_id: true,
+          client_id: true,
+          source: true,
+          created_at: true,
+          /**
+           * The client the grant points at. The join the query used to
+           * make is the one Prisma makes here, and the name and the slug
+           * are flattened back onto the grant so that the console reads
+           * the row the way it always has.
+           */
+          clients: { select: { name: true, slug: true } },
+        },
+        orderBy: { clients: { name: 'asc' } },
+      });
+
+      /**
+       * The grants whose client is readable.
+       *
+       * The relation is a second query, and it is subject to the
+       * `clients` read policy, so a client this reader may not see comes
+       * back as null while the grant that points at it still comes back.
+       *
+       * The query used to make the join itself, and a join drops the
+       * row it cannot complete. So the grant of a client that is not
+       * readable is not in the list, which is what the list meant: a
+       * grant is a grant to a client, and a client that cannot be read
+       * is not a client.
+       */
+      return rows
+        .filter((row) => row.clients !== null)
+        .map((row) => ({
+          user_id: row.user_id,
+          client_id: row.client_id,
+          source: row.source,
+          created_at: row.created_at,
+          client_name: row.clients!.name,
+          client_slug: row.clients!.slug,
+        }));
+    });
   }
 
   /**
@@ -59,17 +85,14 @@ export class ClientAccessRepository {
     userId: string,
     clientId: string,
   ): Promise<{ source: string } | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('user_client_access')
-        .where('user_client_access.deleted_at', 'is', null)
-        .select(['source'])
-        .where('user_id', '=', userId)
-        .where('client_id', '=', clientId)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.user_client_access.findFirst({
+        where: { deleted_at: null, user_id: userId, client_id: clientId },
+        select: { source: true },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   /**
@@ -83,37 +106,37 @@ export class ClientAccessRepository {
     userId: string,
     clientId: string,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('user_client_access')
-        .values({
+    await withUser(this.db, user.id, (tx) =>
+      tx.user_client_access.upsert({
+        /**
+         * The primary key is `(user_id, client_id)`, so the row is the
+         * one that is found when the grant already exists.
+         */
+        where: { user_id_client_id: { user_id: userId, client_id: clientId } },
+        create: {
           user_id: userId,
           client_id: clientId,
           source: 'manual',
           ...createStamp(user.id),
-        })
-        .onConflict((oc) =>
-          oc
-            .columns(['user_id', 'client_id'])
-            /**
-             * The provenance is corrected along with the row.
-             *
-             * The primary key is `(user_id, client_id)`, so an existing
-             * row keeps whatever source it had. A grant that came from a
-             * Keycloak group and was revoked keeps `source = 'keycloak'`,
-             * and an administrator granting that client by hand would
-             * have revived it as a Keycloak grant. The reconciliation on
-             * the next sign-in revokes every Keycloak grant whose group
-             * is gone, so the administrator's manual grant was revoked
-             * within the minute, by a rule that exists to revoke the
-             * identity provider's grants.
-             *
-             * The source says who owns the grant, so the hand that made
-             * it has the last word on it.
-             */
-            .doUpdateSet({ ...undeleteStamp(user.id), source: 'manual' }),
-        )
-        .execute(),
+        },
+        /**
+         * The provenance is corrected along with the row.
+         *
+         * The primary key is `(user_id, client_id)`, so an existing
+         * row keeps whatever source it had. A grant that came from a
+         * Keycloak group and was revoked keeps `source = 'keycloak'`,
+         * and an administrator granting that client by hand would
+         * have revived it as a Keycloak grant. The reconciliation on
+         * the next sign-in revokes every Keycloak grant whose group
+         * is gone, so the administrator's manual grant was revoked
+         * within the minute, by a rule that exists to revoke the
+         * identity provider's grants.
+         *
+         * The source says who owns the grant, so the hand that made
+         * it has the last word on it.
+         */
+        update: { ...undeleteStamp(user.id), source: 'manual' },
+      }),
     );
   }
 
@@ -124,13 +147,17 @@ export class ClientAccessRepository {
    * rather than only the absence of the grant.
    */
   async revoke(user: AuthenticatedUser, userId: string, clientId: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('user_client_access')
-        .set(deleteStamp(user.id))
-        .where('user_id', '=', userId)
-        .where('client_id', '=', clientId)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      tx.user_client_access.updateMany({
+        /**
+         * The two columns and not the compound key.
+         *
+         * `updateMany` takes a filter rather than a unique key, and the
+         * pair is unique anyway, so the filter matches at most one row.
+         */
+        where: { user_id: userId, client_id: clientId },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 }

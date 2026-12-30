@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
-import type { Database, SearchQuerySelect, TagSelect } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
+import type { SearchQuerySelect, TagSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -28,7 +28,7 @@ export const UNMET_DEMAND_EXAMPLES = 10;
  */
 @Injectable()
 export class AnalyticsRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The searches that returned nothing.
@@ -49,40 +49,44 @@ export class AnalyticsRepository {
       example_raw_queries: string[] | null;
     }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('search_queries')
-        .where('search_queries.deleted_at', 'is', null)
-        .select([
-          'search_queries.normalized_query',
-          (eb) => eb.fn.count('search_queries.id').as('search_count'),
-          (eb) => eb.fn.max('search_queries.created_at').as('last_searched_at'),
-          /**
-           * Kysely has no `arrayAgg` helper, and the distinct list of
-           * phrasings is what makes the entry useful: the same question
-           * asked three ways is still one gap.
-           *
-           * The list is cut, and it is ordered, because an aggregate
-           * over an unordered set has an arbitrary order: the ten that
-           * survive the cut would be ten different strings on the next
-           * call, and the same gap would look different every time it
-           * was looked at. Ordering inside the aggregate puts the same
-           * ten first every time.
-           *
-           * The cut is on the array and not on the query. The limit above
-           * bounds the number of groups, and each group can hold a
-           * thousand spellings of the same question, so the array is the
-           * thing that had to be bounded.
-           */
-          sql<string[]>`(array_agg(DISTINCT search_queries.raw_query ORDER BY search_queries.raw_query))[1:${UNMET_DEMAND_EXAMPLES}]`.as(
-            'example_raw_queries',
-          ),
-        ])
-        .where('result_count', '=', 0)
-        .groupBy('search_queries.normalized_query')
-        .orderBy('search_count', 'desc')
-        .limit(limit)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      /**
+       * Kysely had no `arrayAgg` helper, and the distinct list of
+       * phrasings is what makes the entry useful: the same question
+       * asked three ways is still one gap.
+       *
+       * The list is cut, and it is ordered, because an aggregate
+       * over an unordered set has an arbitrary order: the ten that
+       * survive the cut would be ten different strings on the next
+       * call, and the same gap would look different every time it
+       * was looked at. Ordering inside the aggregate puts the same
+       * ten first every time.
+       *
+       * The cut is on the array and not on the query. The limit above
+       * bounds the number of groups, and each group can hold a
+       * thousand spellings of the same question, so the array is the
+       * thing that had to be bounded.
+       */
+      tx.$queryRaw<
+        Array<{
+          normalized_query: string;
+          search_count: string | number | bigint;
+          last_searched_at: Date | string | null;
+          example_raw_queries: string[] | null;
+        }>
+      >`
+        SELECT
+          search_queries.normalized_query,
+          count(search_queries.id)::int AS search_count,
+          max(search_queries.created_at) AS last_searched_at,
+          (array_agg(DISTINCT search_queries.raw_query ORDER BY search_queries.raw_query))[1:${UNMET_DEMAND_EXAMPLES}] AS example_raw_queries
+        FROM search_queries
+        WHERE search_queries.deleted_at IS NULL
+          AND search_queries.result_count = 0
+        GROUP BY search_queries.normalized_query
+        ORDER BY search_count DESC
+        LIMIT ${limit}
+      `,
     );
   }
 
@@ -98,23 +102,33 @@ export class AnalyticsRepository {
       }
     >
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tags')
-        .where('tags.deleted_at', 'is', null)
-        .leftJoin('article_tags', 'article_tags.tag_id', 'tags.id')
-        .leftJoin('articles', 'articles.id', 'article_tags.article_id')
-        .select(['tags.id', 'tags.slug', 'tags.display_name', 'tags.kind'])
-        .select((eb) =>
-          eb.fn
-            .count('article_tags.article_id')
-            .filterWhere('article_tags.deleted_at', 'is', null)
-            .filterWhere('articles.deleted_at', 'is', null)
-            .as('article_count'),
-        )
-        .groupBy(['tags.id', 'tags.slug', 'tags.display_name', 'tags.kind'])
-        .orderBy('article_count', 'desc')
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      /**
+       * The count is of the links that are live and point at an article
+       * that is live, and the filter is inside the aggregate rather than
+       * in the join, because a left join that filters in the `ON` clause
+       * is a different count from a left join that filters in a
+       * `WHERE`: the first keeps the tag, the second drops it.
+       */
+      tx.$queryRaw<
+        Array<
+          Pick<TagSelect, 'id' | 'slug' | 'display_name' | 'kind'> & {
+            article_count: string | number | bigint | null;
+          }
+        >
+      >`
+        SELECT
+          tags.id, tags.slug, tags.display_name, tags.kind,
+          count(article_tags.article_id) FILTER (
+            WHERE article_tags.deleted_at IS NULL AND articles.deleted_at IS NULL
+          )::int AS article_count
+        FROM tags
+        LEFT JOIN article_tags ON article_tags.tag_id = tags.id
+        LEFT JOIN articles ON articles.id = article_tags.article_id
+        WHERE tags.deleted_at IS NULL
+        GROUP BY tags.id, tags.slug, tags.display_name, tags.kind
+        ORDER BY article_count DESC
+      `,
     );
   }
 
@@ -144,22 +158,20 @@ export class AnalyticsRepository {
       >
     >
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('search_queries')
-        .where('search_queries.deleted_at', 'is', null)
-        .where('search_queries.created_by', '=', user.id)
-        .select([
-          'id',
-          'raw_query',
-          'normalized_query',
-          'query_kind',
-          'result_count',
-          'created_at',
-        ])
-        .orderBy('created_at', 'desc')
-        .limit(limit)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.search_queries.findMany({
+        where: { deleted_at: null, created_by: user.id },
+        select: {
+          id: true,
+          raw_query: true,
+          normalized_query: true,
+          query_kind: true,
+          result_count: true,
+          created_at: true,
+        },
+        orderBy: { created_at: 'desc' },
+        take: limit,
+      }),
     );
   }
 }

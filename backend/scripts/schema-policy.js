@@ -45,6 +45,15 @@ const DATABASE_URL =
  * The columns and the Row Level Security flags are here because they are
  * the same kind of thing. A column that a migration adds is as invisible
  * to an already-migrated database as a policy that changes.
+ *
+ * The indexes, the functions and the triggers are here for the same
+ * reason. Prisma Migrate owns them now, and an index that a migration
+ * adds and the database does not have is as invisible as a column that
+ * does not exist.
+ *
+ * The bookkeeping tables of the migration tools are left out. Prisma
+ * keeps its history in `_prisma_migrations`, and it is not part of the
+ * schema the migrations are supposed to produce.
  */
 const QUERIES = {
   policies: `
@@ -63,6 +72,7 @@ const QUERIES = {
     SELECT table_name, column_name, data_type, is_nullable
       FROM information_schema.columns
      WHERE table_schema = 'public'
+       AND table_name <> '_prisma_migrations'
      ORDER BY table_name, column_name
   `,
   rls: `
@@ -70,7 +80,91 @@ const QUERIES = {
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'public' AND c.relkind = 'r'
+       AND c.relname <> '_prisma_migrations'
      ORDER BY c.relname
+  `,
+  indexes: `
+    SELECT tablename, indexname, indexdef
+      FROM pg_indexes
+     WHERE schemaname = 'public'
+       AND tablename <> '_prisma_migrations'
+     ORDER BY tablename, indexname
+  `,
+  functions: `
+    SELECT p.proname
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.prokind = 'f'
+       AND NOT EXISTS (
+         SELECT 1 FROM pg_depend d
+          WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid
+            AND d.deptype = 'e'
+       )
+     ORDER BY p.proname
+  `,
+  triggers: `
+    SELECT c.relname AS table, t.tgname AS trigger, pg_get_triggerdef(t.oid) AS definition
+      FROM pg_trigger t
+      JOIN pg_class c ON c.oid = t.tgrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND NOT t.tgisinternal
+       AND c.relname <> '_prisma_migrations'
+     ORDER BY c.relname, t.tgname
+  `,
+  /**
+   * The foreign keys, with the rule that says what happens to a row when
+   * the row it points at is deleted.
+   *
+   * The rule is the whole of the key: `ON DELETE CASCADE` deletes the
+   * rows that point at it, and `ON DELETE SET NULL` empties the column
+   * instead. A key whose rule changed is a key that keeps rows it should
+   * have dropped, or drops rows it should have kept, and neither is
+   * visible in the columns.
+   */
+  foreign_keys: `
+    SELECT con.conname AS name,
+           con.conrelid::regclass::text AS table,
+           pg_get_constraintdef(con.oid) AS definition
+      FROM pg_constraint con
+      JOIN pg_class c ON c.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND con.contype = 'f'
+       AND c.relname <> '_prisma_migrations'
+     ORDER BY con.conname
+  `,
+  /**
+   * The unique and check constraints.
+   *
+   * The partial unique indexes are not here: they are indexes, and they
+   * are in the `indexes` section above with their predicate.
+   */
+  constraints: `
+    SELECT con.conname AS name,
+           con.conrelid::regclass::text AS table,
+           pg_get_constraintdef(con.oid) AS definition
+      FROM pg_constraint con
+      JOIN pg_class c ON c.oid = con.conrelid
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND con.contype IN ('u', 'c')
+       AND c.relname <> '_prisma_migrations'
+     ORDER BY con.conname
+  `,
+  /**
+   * The defaults.
+   *
+   * A default is the value the database supplies when a write leaves the
+   * column out, and it is the rule that decides, for instance, that a
+   * new row is stamped with the moment it was written. A default that
+   * changed is a change to every row written after it, and the columns
+   * section cannot see it.
+   */
+  defaults: `
+    SELECT table_name, column_name, column_default
+      FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND column_default IS NOT NULL
+       AND table_name <> '_prisma_migrations'
+     ORDER BY table_name, column_name
   `,
 };
 

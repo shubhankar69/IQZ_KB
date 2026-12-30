@@ -26,7 +26,7 @@ in [§15 of the architecture document](docs/ARCHITECTURE.md#15-engineering-princ
 | Frontend | React 18 + TypeScript + Vite, TanStack Query, **Tailwind CSS v4** |
 | Backend | NestJS (Node 22), REST + OpenAPI |
 | Database | PostgreSQL 16: data *and* search indexes |
-| Data access | Kysely + Knex migrations |
+| Data access | Prisma (typed client, raw SQL where there is no equivalent) + Prisma Migrate |
 | Auth | Keycloak (OIDC). The SPA holds a bearer token; the API is a resource server |
 | Styling | Tailwind v4 with a `@theme` token block + `oklch()` colours, shadcn-style components on Radix primitives |
 | Storage | S3-compatible object storage (MinIO locally, GCS in production) |
@@ -104,6 +104,22 @@ DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:crea
 > and a superuser bypasses Row Level Security. The policies that keep a draft
 > out of another developer's view would never fire. The application uses a
 > separate non-superuser role instead.
+
+### The schema and the client
+
+The schema is described in `backend/prisma/schema.prisma` and is changed
+with Prisma Migrate. `npm run db:migrate` applies the migrations, and
+`npm run db:generate` writes the client the application imports from the
+schema. The install generates it too, so a fresh checkout needs nothing
+extra.
+
+The baseline migration, `backend/prisma/migrations/0_init/migration.sql`,
+is what the 32 knex migrations that came before it produce, written out.
+It carries the 74 Row Level Security policies, the 16 functions and the 3
+triggers by hand, because Prisma describes tables and not the rules about
+who may read them. `npm run check:schema` compares the live schema
+against a committed snapshot, so a change to a policy that is not applied
+to the database is caught.
 
 ### Run the app
 
@@ -506,8 +522,8 @@ policies on `users` deliberately block. `iqz_identity` is not a member of
 
 **Every table carries the same six columns**: `created_at`, `created_by`,
 `updated_at`, `updated_by`, `deleted_at`, `deleted_by`, so that every row
-can say who made it, who last changed it, and who removed it. The two knex
-tables and the append-only `audit_log` are the exceptions.
+can say who made it, who last changed it, and who removed it. The append-only
+`audit_log` and the migration tool's own bookkeeping table are the exceptions.
 
 A deleted row is **kept, stamped, and hidden**: it disappears from search and
 from every list, and the removal is on the record rather than only the
@@ -601,10 +617,13 @@ iqz-kb/
 ├─ backend/                    NestJS
 │  ├─ package.json             its own manifest and its own lockfile
 │  ├─ .env                     its own environment
+│  ├─ prisma/
+│  │  ├─ schema.prisma         the data model
+│  │  └─ migrations/           the migration history
 │  ├─ src/
 │  │  ├─ common/               guards, decorators, fingerprinting, types
 │  │  ├─ config/               validated environment configuration
-│  │  ├─ db/                   Kysely setup, migrations, RLS, audit log
+│  │  ├─ db/                   Prisma setup, RLS, audit log
 │  │  ├─ shared/               types, permissions, search constants, labels
 │  │  └─ modules/              auth, clients, articles, search, tags,
 │  │                           code-blocks, attachments, feedback, analytics

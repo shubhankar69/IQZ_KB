@@ -129,7 +129,7 @@ export class AdminUsersService {
       }
     }
 
-    const update: Record<string, unknown> = {};
+    const update: Parameters<UserRepository['update']>[2] = {};
 
     if (patch.displayName !== undefined) {
       update.display_name = patch.displayName;

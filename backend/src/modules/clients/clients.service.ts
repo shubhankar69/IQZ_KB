@@ -143,7 +143,7 @@ export class ClientsService {
     id: string,
     patch: UpdateClientDto,
   ): Promise<ClientSummary> {
-    const update: Record<string, unknown> = {};
+    const update: Parameters<ClientRepository['update']>[2] = {};
 
     if (patch.name !== undefined) update.name = patch.name;
     if (patch.description !== undefined) update.description = patch.description;

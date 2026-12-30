@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DummyDriver,
-  Kysely,
-  PostgresAdapter,
-  PostgresIntrospector,
-  PostgresQueryCompiler,
-  type CompiledQuery,
-} from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import { canDiscoverSecret } from '../../shared';
-import type { Database } from '../../db/types';
+import { RecordingAdapterFactory } from '../../common/testing/prisma-recorder';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { seesEverySecret, secretScopePredicate, secretScopeSql } from './secret-visibility';
 
@@ -29,42 +22,19 @@ function reader(role: AuthenticatedUser['role'], id: string = READER): Authentic
 }
 
 /**
- * A Kysely instance that compiles the queries without a database, and
- * remembers what it compiled.
+ * A client over a driver adapter that records.
  *
  * The clause is a piece of SQL, and a piece of SQL is only right if it
- * says what it is supposed to say. Reading the compiled statement is the
- * only way to see that without a database to run it against.
+ * says what it is supposed to say. Reading the statement that was
+ * actually run is the only way to see that without a database to run it
+ * against, and it needs no database: the adapter answers every query
+ * with no rows and keeps what it was asked to run.
  */
-class RecordingDriver extends DummyDriver {
-  readonly queries: CompiledQuery[] = [];
-
-  override async acquireConnection() {
-    const connection = await super.acquireConnection();
-    const inner = connection.executeQuery.bind(connection);
-
-    connection.executeQuery = async <R>(compiledQuery: CompiledQuery) => {
-      this.queries.push(compiledQuery);
-      return inner<R>(compiledQuery);
-    };
-
-    return connection;
-  }
-}
-
 function recorder() {
-  const driver = new RecordingDriver();
+  const adapter = new RecordingAdapterFactory();
+  const db = new PrismaClient({ adapter });
 
-  const db = new Kysely<Database>({
-    dialect: {
-      createAdapter: () => new PostgresAdapter(),
-      createDriver: () => driver,
-      createIntrospector: (instance) => new PostgresIntrospector(instance),
-      createQueryCompiler: () => new PostgresQueryCompiler(),
-    },
-  });
-
-  return { db, driver };
+  return { db, adapter };
 }
 
 describe('the secret scope', () => {
@@ -79,22 +49,21 @@ describe('the secret scope', () => {
   });
 
   it('names the classification and the author', () => {
-    const { db } = recorder();
-
-    const { sql, parameters } = secretScopeSql(reader('developer'), 'articles').compile(db);
+    const { sql, values } = secretScopeSql(reader('developer'), 'articles');
 
     // The clause lets a reader through either side of the disjunction:
     // an article that is not secret, or an article this reader wrote.
+    // The identifiers are part of the text and the reader's id is a
+    // parameter, because a column name bound as a value is a placeholder
+    // where a name belongs.
     expect(sql).toBe(
-      '("articles"."classification" <> \'secret\' OR "articles"."created_by" = $1::uuid)',
+      '("articles"."classification" <> \'secret\' OR "articles"."created_by" = ?::uuid)',
     );
-    expect(parameters).toEqual([READER]);
+    expect(values).toEqual([READER]);
   });
 
   it('quotes the identifier it is given', () => {
-    const { db } = recorder();
-
-    const { sql } = secretScopeSql(reader('developer'), 'a').compile(db);
+    const { sql } = secretScopeSql(reader('developer'), 'a');
 
     // The alias goes into the statement as an identifier, so it cannot
     // be anything but an identifier.
@@ -103,7 +72,7 @@ describe('the secret scope', () => {
   });
 
   it('agrees with the rule it is the SQL for', () => {
-    const { db } = recorder();
+    const clause = secretScopeSql(reader('developer'), 'articles').sql;
 
     /**
      * The clause is the rule, so the two are asked the same question
@@ -111,8 +80,6 @@ describe('the secret scope', () => {
      * the rule refuses must not, and the clause that says which is the
      * one the database runs.
      */
-    const clause = secretScopeSql(reader('developer'), 'articles').compile(db).sql;
-
     // The author's own article passes, because the second half of the
     // disjunction is true for it.
     expect(clause).toContain('"created_by" =');
@@ -123,19 +90,19 @@ describe('the secret scope', () => {
     expect(canDiscoverSecret('developer', READER, AUTHOR)).toBe(false);
   });
 
-  it('builds the same clause with the query builder', () => {
-    const { db } = recorder();
+  it('builds the same clause with the query builder', async () => {
+    const { db, adapter } = recorder();
 
-    const query = db
-      .selectFrom('articles')
-      .selectAll()
-      .where(secretScopePredicate(reader('developer')));
+    await db.articles.findMany({ where: secretScopePredicate(reader('developer')) });
 
-    const { sql, parameters } = query.compile();
+    const statement = adapter.matching('articles').at(-1)!;
 
     // The builder puts the classification in a parameter rather than in
-    // the text. It is the same disjunction.
-    expect(sql).toContain('("classification" != $1 or "created_by" = $2)');
-    expect(parameters).toEqual(['secret', READER]);
+    // the text. It is the same disjunction: one half says the article is
+    // not secret, the other says this reader wrote it.
+    expect(statement.sql).toMatch(
+      /WHERE \("public"\."articles"\."classification" <> .* OR "public"\."articles"\."created_by" = \$2\)/,
+    );
+    expect(statement.parameters.slice(0, 2)).toEqual(['secret', READER]);
   });
 });

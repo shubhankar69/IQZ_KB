@@ -32,8 +32,15 @@ const AUDIT_COLUMNS = [
   'deleted_by',
 ];
 
-/** The tables that carry the convention. */
-const EXEMPT = new Set(['knex_migrations', 'knex_migrations_lock', 'audit_log']);
+/**
+ * The tables that do not carry the convention.
+ *
+ * `audit_log` is append-only by design: a log row is an immutable record
+ * of something that happened, so "when was this last changed" has no
+ * answer to give. `_prisma_migrations` is the migration tool's own
+ * bookkeeping.
+ */
+const EXEMPT = new Set(['_prisma_migrations', 'audit_log']);
 
 async function main() {
   const admin = new Client({ connectionString: process.env.DATABASE_URL });

@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import type { TagKind } from '../../shared';
-import type { Database } from '../../db/types';
 import { withUser } from '../../db/database';
-import { createStamp, deleteStamp } from '../../db/audit-columns';
+import { createStamp, deleteStamp, undeleteStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
 /**
@@ -16,7 +15,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class TagSimilarityRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * Record that a pair is not a duplicate worth merging.
@@ -29,20 +28,25 @@ export class TagSimilarityRepository {
     tagId: string,
     canonicalTagId: string,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('tag_similarity_ignores')
-        .values({
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * The pair is the primary key, so the write is an upsert: the row is
+       * written when it is not there, and brought back when it is.
+       */
+      tx.tag_similarity_ignores.upsert({
+        where: {
+          tag_id_canonical_tag_id: {
+            tag_id: tagId,
+            canonical_tag_id: canonicalTagId,
+          },
+        },
+        create: {
           tag_id: tagId,
           canonical_tag_id: canonicalTagId,
           ...createStamp(user.id),
-        })
-        .onConflict((oc) =>
-          oc
-            .columns(['tag_id', 'canonical_tag_id'])
-            .doUpdateSet({ deleted_at: null, deleted_by: null, updated_at: new Date(), updated_by: user.id }),
-        )
-        .execute(),
+        },
+        update: undeleteStamp(user.id),
+      }),
     );
   }
 
@@ -57,13 +61,11 @@ export class TagSimilarityRepository {
     tagId: string,
     canonicalTagId: string,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('tag_similarity_ignores')
-        .set(deleteStamp(user.id))
-        .where('tag_id', '=', tagId)
-        .where('canonical_tag_id', '=', canonicalTagId)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      tx.tag_similarity_ignores.updateMany({
+        where: { tag_id: tagId, canonical_tag_id: canonicalTagId },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 
@@ -86,28 +88,60 @@ export class TagSimilarityRepository {
       canonical_is_canonical: boolean;
     }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tag_similarity_ignores')
-        .where('tag_similarity_ignores.deleted_at', 'is', null)
-        .innerJoin('tags as free', 'free.id', 'tag_similarity_ignores.tag_id')
-        .innerJoin('tags as curated', 'curated.id', 'tag_similarity_ignores.canonical_tag_id')
-        .where('free.deleted_at', 'is', null)
-        .where('curated.deleted_at', 'is', null)
-        .select([
-          'free.id as free_id',
-          'free.slug as free_slug',
-          'free.display_name as free_display_name',
-          'free.kind as free_kind',
-          'free.is_canonical as free_is_canonical',
-          'curated.id as canonical_id',
-          'curated.slug as canonical_slug',
-          'curated.display_name as canonical_display_name',
-          'curated.kind as canonical_kind',
-          'curated.is_canonical as canonical_is_canonical',
-        ])
-        .orderBy('free.display_name')
-        .execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.tag_similarity_ignores.findMany({
+        where: {
+          deleted_at: null,
+          /**
+           * The two ends of the pair. The relation names are long because
+           * the same table is joined twice, and they say which end is
+           * which.
+           */
+          tags_tag_similarity_ignores_tag_idTotags: { deleted_at: null },
+          tags_tag_similarity_ignores_canonical_tag_idTotags: { deleted_at: null },
+        },
+        select: {
+          tags_tag_similarity_ignores_tag_idTotags: {
+            select: {
+              id: true,
+              slug: true,
+              display_name: true,
+              kind: true,
+              is_canonical: true,
+            },
+          },
+          tags_tag_similarity_ignores_canonical_tag_idTotags: {
+            select: {
+              id: true,
+              slug: true,
+              display_name: true,
+              kind: true,
+              is_canonical: true,
+            },
+          },
+        },
+        orderBy: {
+          tags_tag_similarity_ignores_tag_idTotags: { display_name: 'asc' },
+        },
+      }),
     );
+
+    return rows.map((row) => {
+      const free = row.tags_tag_similarity_ignores_tag_idTotags;
+      const curated = row.tags_tag_similarity_ignores_canonical_tag_idTotags;
+
+      return {
+        free_id: free.id,
+        free_slug: free.slug,
+        free_display_name: free.display_name,
+        free_kind: free.kind,
+        free_is_canonical: free.is_canonical,
+        canonical_id: curated.id,
+        canonical_slug: curated.slug,
+        canonical_display_name: curated.display_name,
+        canonical_kind: curated.kind,
+        canonical_is_canonical: curated.is_canonical,
+      };
+    });
   }
 }

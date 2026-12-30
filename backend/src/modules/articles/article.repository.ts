@@ -1,19 +1,20 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql, type Insertable, type Updateable } from 'kysely';
+import { Prisma, PrismaClient } from '@prisma/client';
 import {
   DUPLICATE_SIMILARITY_THRESHOLD,
   RELATED_DEFAULTS,
   isUuid,
   type ArticleStatus,
 } from '../../shared';
-import type { ArticleRow, ArticleSelect, Database } from '../../db/types';
+import type { ArticleInsert, ArticleSelect, ArticleUpdate } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import { displayNames } from '../../db/display-names';
 import { seesEverySecret, secretScopePredicate, secretScopeSql } from './secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import type { ArticleListFilters } from './article.types';
-import type { RelatedCandidate } from './article.types';
+import type { RelatedCandidate, ArticleSummaryRow } from './article.types';
+import { ARTICLE_SUMMARY_COLUMNS } from './article.types';
 
 /** The page size cap, applied by the service before it gets here. */
 const MAX_PAGE_SIZE = 200;
@@ -32,28 +33,26 @@ const DEFAULT_PAGE_SIZE = 50;
  */
 @Injectable()
 export class ArticleRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   async findById(user: AuthenticatedUser, id: string): Promise<ArticleSelect | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx.selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .selectAll()
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.articles.findFirst({
+        where: { deleted_at: null, id },
+      }),
     );
-    return rows[0];
+
+    return row ?? undefined;
   }
 
   async findBySlug(user: AuthenticatedUser, slug: string): Promise<ArticleSelect | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx.selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .selectAll()
-        .where('slug', '=', slug)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.articles.findFirst({
+        where: { deleted_at: null, slug },
+      }),
     );
-    return rows[0];
+
+    return row ?? undefined;
   }
 
   /**
@@ -80,12 +79,11 @@ export class ArticleRepository {
     const limit = Math.min(filters.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const offset = filters.offset ?? 0;
 
-    return withUser(this.db, user.id, (trx) => {
-      let query = trx
-        .selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .selectAll()
-        .where('status', '=', filters.status ?? 'published');
+    return withUser(this.db, user.id, (tx) => {
+      const where: Prisma.articlesWhereInput = {
+        deleted_at: null,
+        status: filters.status ?? 'published',
+      };
 
       /**
        * The list is a place articles are discovered, so the secret ones in
@@ -99,17 +97,22 @@ export class ArticleRepository {
        * over as a link.
        */
       if (!seesEverySecret(user)) {
-        query = query.where(secretScopePredicate(user));
+        Object.assign(where, secretScopePredicate(user));
       }
 
       if (filters.clientId) {
-        query = query.where('client_id', '=', filters.clientId);
+        where.client_id = filters.clientId;
       }
       if (filters.projectId) {
-        query = query.where('project_id', '=', filters.projectId);
+        where.project_id = filters.projectId;
       }
 
-      return query.orderBy('updated_at', 'desc').limit(limit).offset(offset).execute();
+      return tx.articles.findMany({
+        where,
+        orderBy: { updated_at: 'desc' },
+        take: limit,
+        skip: offset,
+      });
     });
   }
 
@@ -131,43 +134,47 @@ export class ArticleRepository {
     title: string,
     fingerprint: string | null,
     limit = 20,
-  ): Promise<ArticleSelect[]> {
-    return withUser(this.db, user.id, (trx) => {
-      const similarTitle = sql<boolean>`similarity(articles.title, ${title}) > ${DUPLICATE_SIMILARITY_THRESHOLD}`;
-
-      let query = trx.selectFrom('articles')
-        .where('articles.deleted_at', 'is', null)
-        .selectAll()
-        .where('status', '=', 'published');
-
+  ): Promise<ArticleSummaryRow[]> {
+    return withUser(this.db, user.id, async (tx) => {
       /**
        * The candidates are a list too, and a secret article that turns up
        * as a duplicate candidate is a secret article that has been found.
        * The rule is the same one the search and the browse tree apply.
        */
-      if (!seesEverySecret(user)) {
-        query = query.where(secretScopePredicate(user));
-      }
+      const secretScope = seesEverySecret(user)
+        ? Prisma.sql`true`
+        : secretScopeSql(user, 'articles');
 
-      if (fingerprint) {
-        query = query.where((eb) =>
-          eb.or([
-            eb('error_fingerprint', '=', fingerprint),
-            eb('title', '=', title),
-            similarTitle,
-          ]),
-        );
-      } else {
-        query = query.where((eb) =>
-          eb.or([
-            eb('title', '=', title),
-            eb('title', 'ilike', `%${title}%`),
-            similarTitle,
-          ]),
-        );
-      }
+      /**
+       * The trigram similarity is a function of the title rather than a
+       * column, so it cannot be written as a condition on a field. It is
+       * the reason this query is written as raw SQL.
+       */
+      const titleMatches = fingerprint
+        ? Prisma.sql`(
+            articles.error_fingerprint = ${fingerprint}
+            OR articles.title = ${title}
+            OR similarity(articles.title, ${title}) > ${DUPLICATE_SIMILARITY_THRESHOLD}
+          )`
+        : Prisma.sql`(
+            articles.title = ${title}
+            OR articles.title ILIKE ${`%${title}%`}
+            OR similarity(articles.title, ${title}) > ${DUPLICATE_SIMILARITY_THRESHOLD}
+          )`;
 
-      return query.limit(limit).execute();
+      const columns = Prisma.join(
+        ARTICLE_SUMMARY_COLUMNS.map((column) => Prisma.raw(`articles.${column}`)),
+      );
+
+      return tx.$queryRaw<ArticleSummaryRow[]>`
+        SELECT ${columns}
+          FROM articles
+         WHERE articles.deleted_at IS NULL
+           AND articles.status = 'published'
+           AND ${secretScope}
+           AND ${titleMatches}
+         LIMIT ${limit}
+      `;
     });
   }
 
@@ -202,7 +209,7 @@ export class ArticleRepository {
     source: ArticleSelect,
     limit: number,
   ): Promise<RelatedCandidate[]> {
-    return withUser(this.db, user.id, async (trx) => {
+    return withUser(this.db, user.id, async (tx) => {
       /**
        * The trigram threshold the candidates are found at.
        *
@@ -212,7 +219,7 @@ export class ArticleRepository {
        * candidate set could be narrower than the floors allow, and an
        * article that should have been listed would not have been.
        */
-      await sql`select set_config('pg_trgm.similarity_threshold', '0.3', true)`.execute(trx);
+      await tx.$executeRaw`select set_config('pg_trgm.similarity_threshold', '0.3', true)`;
 
       /**
        * The secret articles in the candidate set.
@@ -225,10 +232,10 @@ export class ArticleRepository {
        * does not find it listed as related to itself.
        */
       const secretScope = seesEverySecret(user)
-        ? sql`true`
+        ? Prisma.sql`true`
         : secretScopeSql(user, 'a');
 
-      const result = await sql<RelatedCandidate>`
+      return tx.$queryRaw<RelatedCandidate[]>`
         WITH p AS (
           SELECT
             ${source.id}::uuid AS source_id,
@@ -249,8 +256,8 @@ export class ArticleRepository {
           CROSS JOIN p
           LEFT JOIN LATERAL (
             SELECT
-              count(*) FILTER (WHERE outcome = 'worked') AS worked,
-              count(*) AS total
+              count(*) FILTER (WHERE outcome = 'worked')::int AS worked,
+              count(*)::int AS total
             FROM verifications
             WHERE article_id = a.id
               AND deleted_at IS NULL
@@ -281,9 +288,7 @@ export class ArticleRepository {
           END) DESC,
           updated_at DESC
         LIMIT ${limit}
-      `.execute(trx);
-
-      return result.rows;
+      `;
     });
   }
 
@@ -296,38 +301,34 @@ export class ArticleRepository {
    * 500 for the author.
    */
   async isSlugTaken(slug: string): Promise<boolean> {
-    const rows = await sql<{ taken: boolean }>`
+    const rows = await this.db.$queryRaw<{ taken: boolean }[]>`
       select app_slug_is_taken(${slug}) as taken
-    `.execute(this.db);
+    `;
 
-    return Boolean(rows.rows[0]?.taken);
+    return Boolean(rows[0]?.taken);
   }
 
   async insert(
     user: AuthenticatedUser,
-    values: Insertable<ArticleRow>,
+    values: ArticleInsert,
   ): Promise<ArticleSelect> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .insertInto('articles')
-        .values({ ...values, ...createStamp(user.id) })
-        .returningAll()
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.articles.create({
+        data: { ...values, ...createStamp(user.id) },
+      }),
     );
-    return rows[0]!;
   }
 
   async update(
     user: AuthenticatedUser,
     id: string,
-    patch: Updateable<ArticleRow>,
+    patch: ArticleUpdate,
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('articles')
-        .set({ ...patch, ...updateStamp(user.id) })
-        .where('id', '=', id)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      tx.articles.updateMany({
+        where: { id },
+        data: { ...patch, ...updateStamp(user.id) },
+      }),
     );
   }
 
@@ -340,12 +341,11 @@ export class ArticleRepository {
    * particular person is still on the record.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('articles')
-        .set(deleteStamp(user.id))
-        .where('id', '=', id)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      tx.articles.updateMany({
+        where: { id },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 
@@ -374,18 +374,17 @@ export class ArticleRepository {
     status: ArticleStatus,
     published?: { at: Date; by: string },
   ): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('articles')
-        .set({
+    await withUser(this.db, user.id, (tx) =>
+      tx.articles.updateMany({
+        where: { id },
+        data: {
           status,
           ...(published
             ? { published_at: published.at, published_by: published.by }
             : {}),
           ...updateStamp(user.id),
-        })
-        .where('id', '=', id)
-        .execute(),
+        },
+      }),
     );
   }
 
@@ -401,16 +400,14 @@ export class ArticleRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<{ id: string; status: ArticleStatus } | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('articles')
-        .select(['id', 'status'])
-        .where('articles.deleted_at', 'is', null)
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.articles.findFirst({
+        where: { deleted_at: null, id },
+        select: { id: true, status: true },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   /**

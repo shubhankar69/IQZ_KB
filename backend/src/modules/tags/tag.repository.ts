@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { TAG_NEAR_DUPLICATE_THRESHOLD, type TagKind } from '../../shared';
-import type { Database, TagSelect } from '../../db/types';
+import type { TagSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -12,6 +12,28 @@ type TagWithUsage = Pick<
   'id' | 'slug' | 'display_name' | 'kind' | 'is_canonical'
 > & {
   usage: string | number | bigint | null;
+};
+
+/**
+ * A near-duplicate pair: the free-form tag, the curated tag it resembles,
+ * and how alike they are.
+ *
+ * There is no row type for this in `src/db/types.ts`, because it is not a
+ * row of one table: it is two rows of `tags` read side by side, with the
+ * similarity between them.
+ */
+type TagNearDuplicateRow = {
+  id: string;
+  slug: string;
+  display_name: string;
+  kind: TagKind;
+  is_canonical: boolean;
+  canonical_id: string;
+  canonical_slug: string;
+  canonical_display_name: string;
+  canonical_kind: TagKind;
+  canonical_is_canonical: boolean;
+  similarity: number;
 };
 
 /**
@@ -28,9 +50,12 @@ type TagWithUsage = Pick<
  *
  * It is a function rather than a method so that the SQL can be compiled
  * and read without a database, which is the only way to catch this.
+ *
+ * The statement is built without a client: Prisma compiles the SQL on its
+ * own, and the caller runs the statement on the transaction it already
+ * holds.
  */
 export function insertTagQuery(
-  db: Kysely<Database>,
   values: {
     slug: string;
     display_name: string;
@@ -38,15 +63,17 @@ export function insertTagQuery(
     is_canonical: boolean;
   },
   userId: string,
-) {
-  return db
-    .insertInto('tags')
-    .values({
-      ...values,
-      ...createStamp(userId),
-    })
-    .onConflict((oc) => oc.column('slug').where('deleted_at', 'is', null).doNothing())
-    .returning('id');
+): Prisma.Sql {
+  const stamp = createStamp(userId);
+
+  const statement = Prisma.sql`
+    insert into "tags" ("slug", "display_name", "kind", "is_canonical", "created_at", "created_by", "updated_at", "updated_by")
+    values (${values.slug}, ${values.display_name}, ${values.kind}, ${values.is_canonical}, ${stamp.created_at}, ${stamp.created_by}, ${stamp.updated_at}, ${stamp.updated_by})
+    on conflict ("slug") where "deleted_at" is null do nothing
+    returning "id"
+  `;
+
+  return statement;
 }
 
 /**
@@ -58,7 +85,7 @@ export function insertTagQuery(
  */
 @Injectable()
 export class TagRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * Every tag, with how many articles are filed under it.
@@ -69,29 +96,33 @@ export class TagRepository {
    * articles when all twelve have been deleted.
    */
   async list(): Promise<TagWithUsage[]> {
-    return this.db
-      .selectFrom('tags')
-      .where('tags.deleted_at', 'is', null)
-      .leftJoin('article_tags', 'article_tags.tag_id', 'tags.id')
-      .leftJoin('articles', 'articles.id', 'article_tags.article_id')
-      .select([
-        'tags.id',
-        'tags.slug',
-        'tags.display_name',
-        'tags.kind',
-        'tags.is_canonical',
-      ])
-      .select((eb) =>
-        eb.fn
-          .count('article_tags.article_id')
-          .filterWhere('article_tags.deleted_at', 'is', null)
-          .filterWhere('articles.deleted_at', 'is', null)
-          .as('usage'),
-      )
-      .groupBy(['tags.id', 'tags.slug', 'tags.display_name', 'tags.kind', 'tags.is_canonical'])
-      .orderBy('tags.kind')
-      .orderBy('tags.display_name')
-      .execute();
+    /**
+     * The count is a filtered aggregate over two joins, so the statement
+     * is written by hand.
+     *
+     * The articles are joined rather than filtered through the link: a
+     * link to an article the reader may not see is still a link to an
+     * article that is there, and the count is of the articles that are
+     * still there. Only the articles that are deleted by a stamp are left
+     * out, because the link to them survives the deletion and would
+     * tell the curator that a tag covers twelve articles when all twelve
+     * have been deleted.
+     */
+    return this.db.$queryRaw<TagWithUsage[]>`
+      SELECT tags.id,
+             tags.slug,
+             tags.display_name,
+             tags.kind,
+             tags.is_canonical,
+             count(article_tags.article_id)
+               FILTER (WHERE article_tags.deleted_at IS NULL AND articles.deleted_at IS NULL)::int AS usage
+        FROM tags
+        LEFT JOIN article_tags ON article_tags.tag_id = tags.id
+        LEFT JOIN articles ON articles.id = article_tags.article_id
+       WHERE tags.deleted_at IS NULL
+       GROUP BY tags.id, tags.slug, tags.display_name, tags.kind, tags.is_canonical
+       ORDER BY tags.kind, tags.display_name
+    `;
   }
 
   /**
@@ -104,16 +135,20 @@ export class TagRepository {
     | Pick<TagSelect, 'id' | 'slug' | 'display_name' | 'kind' | 'is_canonical'>
     | undefined
   > {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tags')
-        .where('tags.deleted_at', 'is', null)
-        .select(['id', 'slug', 'display_name', 'kind', 'is_canonical'])
-        .where('id', '=', id)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.tags.findFirst({
+        where: { deleted_at: null, id },
+        select: {
+          id: true,
+          slug: true,
+          display_name: true,
+          kind: true,
+          is_canonical: true,
+        },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   /**
@@ -126,16 +161,20 @@ export class TagRepository {
     | Pick<TagSelect, 'id' | 'slug' | 'display_name' | 'kind' | 'is_canonical'>
     | undefined
   > {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tags')
-        .where('tags.deleted_at', 'is', null)
-        .select(['id', 'slug', 'display_name', 'kind', 'is_canonical'])
-        .where('slug', '=', slug)
-        .execute(),
+    const row = await withUser(this.db, user.id, (tx) =>
+      tx.tags.findFirst({
+        where: { deleted_at: null, slug },
+        select: {
+          id: true,
+          slug: true,
+          display_name: true,
+          kind: true,
+          is_canonical: true,
+        },
+      }),
     );
 
-    return rows[0];
+    return row ?? undefined;
   }
 
   /**
@@ -144,21 +183,26 @@ export class TagRepository {
    * The detector uses this to offer the canonical tag instead of a
    * spelling that only looks like it. Only canonical tags are considered,
    * so that free-form tags do not shadow one another.
+   *
+   * The similarity is a function of two values rather than a column, so it
+   * cannot be part of a typed query. The whole statement is raw SQL.
    */
   async canonicalBySimilarity(
     user: AuthenticatedUser,
     slug: string,
   ): Promise<{ id: string; slug: string; display_name: string; sim: number } | undefined> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('tags')
-        .where('tags.deleted_at', 'is', null)
-        .select(['id', 'slug', 'display_name'])
-        .select(sql<number>`similarity(tags.slug, ${slug})`.as('sim'))
-        .where('is_canonical', '=', true)
-        .orderBy('sim', 'desc')
-        .limit(1)
-        .execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.$queryRaw<{ id: string; slug: string; display_name: string; sim: number }[]>`
+        SELECT id,
+               slug,
+               display_name,
+               similarity(tags.slug, ${slug}) AS sim
+          FROM tags
+         WHERE deleted_at IS NULL
+           AND is_canonical
+         ORDER BY sim DESC
+         LIMIT 1
+      `,
     );
 
     const row = rows[0];
@@ -175,34 +219,8 @@ export class TagRepository {
    * A pair a curator has already decided about is not asked about again: the
    * ignored ones are left out.
    */
-  async nearDuplicates(): Promise<
-    Array<{
-      id: string;
-      slug: string;
-      display_name: string;
-      kind: TagKind;
-      is_canonical: boolean;
-      canonical_id: string;
-      canonical_slug: string;
-      canonical_display_name: string;
-      canonical_kind: TagKind;
-      canonical_is_canonical: boolean;
-      similarity: number;
-    }>
-  > {
-    const result = await sql<{
-      id: string;
-      slug: string;
-      display_name: string;
-      kind: TagKind;
-      is_canonical: boolean;
-      canonical_id: string;
-      canonical_slug: string;
-      canonical_display_name: string;
-      canonical_kind: TagKind;
-      canonical_is_canonical: boolean;
-      similarity: number;
-    }>`
+  async nearDuplicates(): Promise<TagNearDuplicateRow[]> {
+    return this.db.$queryRaw<TagNearDuplicateRow[]>`
       SELECT t.id,
              t.slug,
              t.display_name,
@@ -239,9 +257,7 @@ export class TagRepository {
               AND i.deleted_at IS NULL
          )
        ORDER BY c.similarity DESC, t.slug
-    `.execute(this.db);
-
-    return result.rows;
+    `;
   }
 
   /**
@@ -253,12 +269,10 @@ export class TagRepository {
   async idsForSlugs(slugs: string[]): Promise<string[]> {
     if (slugs.length === 0) return [];
 
-    const rows = await this.db
-      .selectFrom('tags')
-      .where('tags.deleted_at', 'is', null)
-      .select('id')
-      .where('slug', 'in', slugs)
-      .execute();
+    const rows = await this.db.tags.findMany({
+      where: { deleted_at: null, slug: { in: slugs } },
+      select: { id: true },
+    });
 
     return rows.map((row) => row.id);
   }
@@ -278,41 +292,71 @@ export class TagRepository {
       is_canonical: boolean;
     },
   ): Promise<{ id: string }> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      insertTagQuery(trx, values, user.id).execute(),
+    const rows = await withUser(this.db, user.id, (tx) =>
+      tx.$queryRaw<{ id: string }[]>(insertTagQuery(values, user.id)),
     );
 
     return rows[0] ?? { id: '' };
   }
 
+  /**
+   * The columns a tag may be changed by.
+   *
+   * Prisma's unchecked update input accepts every column of the table,
+   * the primary key among them, so a patch that carried an `id` would
+   * rewrite the row's identity. The caller builds the patch from named
+   * fields, so this is the belt to that pair of braces.
+   */
   async update(
     user: AuthenticatedUser,
     id: string,
-    patch: Record<string, unknown>,
+    patch: {
+      slug?: string;
+      display_name?: string;
+      kind?: TagKind;
+      is_canonical?: boolean;
+    },
   ): Promise<
     | Pick<TagSelect, 'id' | 'slug' | 'display_name' | 'kind' | 'is_canonical'>
     | undefined
   > {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('tags')
-        .set({ ...patch, ...updateStamp(user.id) })
-        /**
-         * A deleted tag is not there to be changed.
-         *
-         * The write policy lets the person who deleted a row write to it
-         * afterwards, so that a deletion can be undone by the hand that
-         * made it. Without this predicate a tag that has been deleted
-         * could still be renamed or promoted, and the change would be
-         * written to a row that no list shows.
-         */
-        .where('tags.deleted_at', 'is', null)
-        .where('id', '=', id)
-        .returning(['id', 'slug', 'display_name', 'kind', 'is_canonical'])
-        .execute(),
-    );
+    const row = await withUser(this.db, user.id, async (tx) => {
+      /**
+       * A deleted tag is not there to be changed.
+       *
+       * The write policy lets the person who deleted a row write to it
+       * afterwards, so that a deletion can be undone by the hand that
+       * made it. Without this predicate a tag that has been deleted
+       * could still be renamed or promoted, and the change would be
+       * written to a row that no list shows.
+       *
+       * The write is a `updateMany` rather than an `update`, because the
+       * predicate above is not a unique key: a single update would have
+       * to be keyed on the id alone, and would write to a deleted row.
+       * The row is read back afterwards, in the same transaction.
+       */
+      const { count } = await tx.tags.updateMany({
+        where: { id, deleted_at: null },
+        data: { ...patch, ...updateStamp(user.id) } as Prisma.tagsUncheckedUpdateInput,
+      });
 
-    return rows[0];
+      if (count === 0) return undefined;
+
+      return (
+        (await tx.tags.findFirst({
+          where: { id, deleted_at: null },
+          select: {
+            id: true,
+            slug: true,
+            display_name: true,
+            kind: true,
+            is_canonical: true,
+          },
+        })) ?? undefined
+      );
+    });
+
+    return row;
   }
 
   /**
@@ -322,12 +366,15 @@ export class TagRepository {
    * rather than only the absence of the row.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (trx) =>
-      trx
-        .updateTable('tags')
-        .set(deleteStamp(user.id))
-        .where('id', '=', id)
-        .execute(),
+    await withUser(this.db, user.id, (tx) =>
+      /**
+       * A tag that is not there is not an error: the removal is a stamp,
+       * and stamping nothing changes nothing.
+       */
+      tx.tags.updateMany({
+        where: { id },
+        data: deleteStamp(user.id),
+      }),
     );
   }
 }

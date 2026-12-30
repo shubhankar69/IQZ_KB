@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
-import type { Database } from '../../db/types';
+import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -13,7 +12,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  */
 @Injectable()
 export class ArticleCodeBlockRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The blocks of an article, in order.
@@ -24,14 +23,12 @@ export class ArticleCodeBlockRepository {
   ): Promise<
     Array<{ id: string; position: number; language: string; content: string }>
   > {
-    return withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('article_code_blocks')
-        .where('article_code_blocks.deleted_at', 'is', null)
-        .select(['id', 'position', 'language', 'content'])
-        .where('article_id', '=', articleId)
-        .orderBy('position')
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.article_code_blocks.findMany({
+        where: { deleted_at: null, article_id: articleId },
+        select: { id: true, position: true, language: true, content: true },
+        orderBy: { position: 'asc' },
+      }),
     );
   }
 
@@ -52,24 +49,28 @@ export class ArticleCodeBlockRepository {
       contentHash: string;
     }>,
   ): Promise<void> {
-    await withUser(this.db, user.id, async (trx) => {
-      await trx.deleteFrom('article_code_blocks').where('article_id', '=', articleId).execute();
+    await withUser(this.db, user.id, async (tx) => {
+      await tx.article_code_blocks.deleteMany({ where: { article_id: articleId } });
 
       if (blocks.length === 0) return;
 
-      await trx
-        .insertInto('article_code_blocks')
-        .values(
-          blocks.map((block) => ({
-            article_id: articleId,
-            position: block.position,
-            language: block.language,
-            content: block.content,
-            content_hash: block.contentHash,
-            ...createStamp(user.id),
-          })),
-        )
-        .execute();
+      /**
+       * The new blocks, in one statement.
+       *
+       * The table is unique on the article and the position, and the
+       * delete above has already made those positions free, so the whole
+       * set goes in as one insert rather than a row at a time.
+       */
+      await tx.article_code_blocks.createMany({
+        data: blocks.map((block) => ({
+          article_id: articleId,
+          position: block.position,
+          language: block.language,
+          content: block.content,
+          content_hash: block.contentHash,
+          ...createStamp(user.id),
+        })),
+      });
     });
   }
 }

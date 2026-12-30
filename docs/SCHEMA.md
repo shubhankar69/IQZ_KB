@@ -79,8 +79,7 @@ so inserts stay index-local. All timestamps are `timestamptz`.
 Every table carries the same six audit columns (`created_at`, `created_by`,
 `updated_at`, `updated_by`, `deleted_at`, `deleted_by`) so that every row
 can say who made it, who last changed it, and who removed it. The only
-exceptions are the two knex tables and `audit_log`, which is append-only by
-design.
+exception is `audit_log`, which is append-only by design.
 
 ### `users`
 

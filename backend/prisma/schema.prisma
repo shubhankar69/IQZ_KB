@@ -1,0 +1,604 @@
+/// The data model.
+///
+/// This file was written by `prisma db pull` against the live database and
+/// then corrected by hand in the three places Prisma cannot express on its
+/// own. It is the model Prisma Migrate plans against, and the client the
+/// application queries with.
+///
+/// The names are the database's names. The models are the tables and the
+/// fields are the columns, so `prisma.articles.findMany()` returns rows
+/// shaped like the rows the repositories used to return, and the code
+/// above the repository layer does not have to learn a second spelling of
+/// every column.
+///
+/// Three things in this database are outside what Prisma can describe, and
+/// each one is carried by hand in the baseline migration:
+///
+///   * The 74 Row Level Security policies, and the `ENABLE ROW LEVEL
+///     SECURITY` on the 20 tables they live on. Prisma models tables, not
+///     rules about who may read them.
+///   * The 16 functions and the 3 triggers, which the policies and the
+///     counters call.
+///   * The three stored generated columns on `articles` (`prose_tsv`,
+///     `code_tsv`, `error_fragment`). Prisma renders a stored generated
+///     column as a plain default, and Postgres refuses a default that
+///     names a column of its own row, so these three are marked
+///     `dbgenerated` here and created as generated columns in the
+///     migration. A migration that later changes the `articles` table has
+///     to keep them that way.
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_code_blocks {
+  id                                          String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  article_id                                  String    @db.Uuid
+  position                                    Int
+  language                                    String    @default("text")
+  content                                     String
+  content_hash                                String
+  created_at                                  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                                  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                                  String?   @db.Uuid
+  deleted_at                                  DateTime? @db.Timestamptz(6)
+  deleted_by                                  String?   @db.Uuid
+  created_by                                  String?   @db.Uuid
+  articles                                    articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_code_blocks_article_id_foreign")
+  users_article_code_blocks_created_byTousers users?    @relation("article_code_blocks_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_article_code_blocks_deleted_byTousers users?    @relation("article_code_blocks_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_article_code_blocks_updated_byTousers users?    @relation("article_code_blocks_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@unique([article_id, position], map: "article_code_blocks_article_id_position_unique")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_impressions {
+  query_id                                    String         @db.Uuid
+  article_id                                  String         @db.Uuid
+  position                                    Int
+  clicked                                     Boolean        @default(false)
+  created_at                                  DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at                                  DateTime       @default(now()) @db.Timestamptz(6)
+  updated_by                                  String?        @db.Uuid
+  deleted_at                                  DateTime?      @db.Timestamptz(6)
+  deleted_by                                  String?        @db.Uuid
+  created_by                                  String?        @db.Uuid
+  articles                                    articles       @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_impressions_article_id_foreign")
+  users_article_impressions_created_byTousers users?         @relation("article_impressions_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_article_impressions_deleted_byTousers users?         @relation("article_impressions_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  search_queries                              search_queries @relation(fields: [query_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_impressions_query_id_foreign")
+  users_article_impressions_updated_byTousers users?         @relation("article_impressions_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@id([query_id, article_id])
+  @@index([created_at])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_revisions {
+  id                                        String    @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  article_id                                String    @db.Uuid
+  revision                                  Int
+  snapshot                                  Json
+  edit_summary                              String    @default("")
+  created_by                                String    @db.Uuid
+  created_at                                DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                                DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                                String?   @db.Uuid
+  deleted_at                                DateTime? @db.Timestamptz(6)
+  deleted_by                                String?   @db.Uuid
+  articles                                  articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_revisions_article_id_foreign")
+  users_article_revisions_deleted_byTousers users?    @relation("article_revisions_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_article_revisions_created_byTousers users     @relation("article_revisions_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "article_revisions_edited_by_foreign")
+  users_article_revisions_updated_byTousers users?    @relation("article_revisions_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@unique([article_id, revision], map: "article_revisions_article_id_revision_unique")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_share_links {
+  id                                          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  article_id                                  String    @db.Uuid
+  token_hash                                  String    @unique
+  created_at                                  DateTime  @default(now()) @db.Timestamptz(6)
+  created_by                                  String?   @db.Uuid
+  updated_at                                  DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                                  String?   @db.Uuid
+  deleted_at                                  DateTime? @db.Timestamptz(6)
+  deleted_by                                  String?   @db.Uuid
+  articles                                    articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_article_share_links_created_byTousers users?    @relation("article_share_links_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_article_share_links_deleted_byTousers users?    @relation("article_share_links_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_article_share_links_updated_byTousers users?    @relation("article_share_links_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@index([article_id], map: "article_share_links_article")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_tags {
+  article_id                           String    @db.Uuid
+  tag_id                               String    @db.Uuid
+  source                               String    @default("author")
+  created_at                           DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                           DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                           String?   @db.Uuid
+  deleted_at                           DateTime? @db.Timestamptz(6)
+  deleted_by                           String?   @db.Uuid
+  created_by                           String?   @db.Uuid
+  articles                             articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_tags_article_id_foreign")
+  users_article_tags_created_byTousers users?    @relation("article_tags_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_article_tags_deleted_byTousers users?    @relation("article_tags_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  tags                                 tags      @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "article_tags_tag_id_foreign")
+  users_article_tags_updated_byTousers users?    @relation("article_tags_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@id([article_id, tag_id])
+  @@index([tag_id], map: "article_tags_tag_id_index")
+  @@index([tag_id], map: "article_tags_tag_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model article_views {
+  id                                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  article_id                            String    @db.Uuid
+  user_id                               String    @db.Uuid
+  viewed_hour                           DateTime  @default(dbgenerated("date_trunc('hour'::text, now())")) @db.Timestamptz(6)
+  created_at                            DateTime  @default(now()) @db.Timestamptz(6)
+  created_by                            String?   @db.Uuid
+  updated_at                            DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                            String?   @db.Uuid
+  deleted_at                            DateTime? @db.Timestamptz(6)
+  deleted_by                            String?   @db.Uuid
+  articles                              articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_article_views_created_byTousers users?    @relation("article_views_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_article_views_deleted_byTousers users?    @relation("article_views_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_article_views_updated_byTousers users?    @relation("article_views_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_article_views_user_idTousers    users     @relation("article_views_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([article_id, user_id, viewed_hour], map: "article_views_once_an_hour")
+  @@index([article_id], map: "article_views_article")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model articles {
+  id                                                 String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  slug                                               String                   @unique(map: "articles_slug_unique", where: raw("(deleted_at IS NULL)"))
+  title                                              String
+  symptom                                            String                   @default("")
+  error_signature                                    String                   @default("")
+  error_fingerprint                                  String?
+  root_cause                                         String                   @default("")
+  solution_md                                        String                   @default("")
+  code_text                                          String                   @default("")
+  classification                                     data_classification      @default(client_internal)
+  client_id                                          String?                  @db.Uuid
+  project_id                                         String?                  @db.Uuid
+  version_scope                                      String?
+  status                                             article_status           @default(draft)
+  duplicate_of_id                                    String?                  @db.Uuid
+  superseded_by_id                                   String?                  @db.Uuid
+  created_by                                         String                   @db.Uuid
+  published_by                                       String?                  @db.Uuid
+  published_at                                       DateTime?                @db.Timestamptz(6)
+  view_count                                         Int                      @default(0)
+  created_at                                         DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                         DateTime                 @default(now()) @db.Timestamptz(6)
+  prose_tsv                                          Unsupported("tsvector")? @default(dbgenerated("(((setweight(to_tsvector('english'::regconfig, COALESCE(title, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(symptom, ''::text)), 'A'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(root_cause, ''::text)), 'B'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(solution_md, ''::text)), 'D'::\"char\"))"))
+  code_tsv                                           Unsupported("tsvector")? @default(dbgenerated("(setweight(to_tsvector('simple'::regconfig, COALESCE(error_signature, ''::text)), 'C'::\"char\") || setweight(to_tsvector('simple'::regconfig, COALESCE(code_text, ''::text)), 'C'::\"char\"))"))
+  updated_by                                         String?                  @db.Uuid
+  deleted_at                                         DateTime?                @db.Timestamptz(6)
+  deleted_by                                         String?                  @db.Uuid
+  error_fragment                                     String?                  @default(dbgenerated("COALESCE((regexp_match(error_signature, '(^.*\\y((([A-Za-z_][A-Za-z0-9_$]*\\.)*)([A-Z][A-Za-z0-9_$]*(Exception|Error|Fault)))\\y.*$)'::text, 'n'::text))[1], NULLIF(split_part(btrim(error_signature), '\n'::text, 1), ''::text), ''::text)"))
+  impression_count                                   Int                      @default(0)
+  click_count                                        Int                      @default(0)
+  article_code_blocks                                article_code_blocks[]
+  article_impressions                                article_impressions[]
+  article_revisions                                  article_revisions[]
+  article_share_links                                article_share_links[]
+  article_tags                                       article_tags[]
+  article_views                                      article_views[]
+  users_articles_created_byTousers                   users                    @relation("articles_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "articles_author_id_foreign")
+  clients                                            clients?                 @relation(fields: [client_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "articles_client_id_foreign")
+  users_articles_deleted_byTousers                   users?                   @relation("articles_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  articles_articles_duplicate_of_idToarticles        articles?                @relation("articles_duplicate_of_idToarticles", fields: [duplicate_of_id], references: [id], onUpdate: NoAction, map: "articles_duplicate_of_id_foreign")
+  other_articles_articles_duplicate_of_idToarticles  articles[]               @relation("articles_duplicate_of_idToarticles")
+  projects                                           projects?                @relation(fields: [project_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "articles_project_id_foreign")
+  users_articles_published_byTousers                 users?                   @relation("articles_published_byTousers", fields: [published_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "articles_published_by_foreign")
+  articles_articles_superseded_by_idToarticles       articles?                @relation("articles_superseded_by_idToarticles", fields: [superseded_by_id], references: [id], onUpdate: NoAction, map: "articles_superseded_by_id_foreign")
+  other_articles_articles_superseded_by_idToarticles articles[]               @relation("articles_superseded_by_idToarticles")
+  users_articles_updated_byTousers                   users?                   @relation("articles_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  attachments                                        attachments[]
+  bookmarks                                          bookmarks[]
+  comments                                           comments[]
+  verifications                                      verifications[]
+
+  @@index([client_id], map: "articles_client_id_index")
+  @@index([code_tsv], type: Gin)
+  @@index([error_fingerprint], map: "articles_error_fingerprint_index")
+  @@index([error_signature(ops: raw("gin_trgm_ops"))], map: "articles_errsig_trgm_idx", type: Gin)
+  @@index([error_fingerprint], map: "articles_fingerprint_idx", where: raw("(error_fingerprint IS NOT NULL)"))
+  @@index([error_fragment(ops: raw("gin_trgm_ops"))], map: "articles_fragment_trgm_idx", type: Gin)
+  @@index([project_id], map: "articles_project_id_index")
+  @@index([prose_tsv], type: Gin)
+  @@index([client_id], map: "articles_published_client_idx", where: raw("(status = 'published'::article_status)"))
+  @@index([project_id], map: "articles_published_project_idx", where: raw("(status = 'published'::article_status)"))
+  @@index([status], map: "articles_status_index")
+  @@index([status, updated_at(sort: Desc)], map: "articles_status_updated_idx")
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "articles_title_trgm_idx", type: Gin)
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model attachments {
+  id                                  String              @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  article_id                          String              @db.Uuid
+  created_by                          String              @db.Uuid
+  filename                            String
+  mime_type                           String
+  size_bytes                          BigInt
+  storage_key                         String              @unique(map: "attachments_storage_key_unique")
+  checksum                            String?
+  extracted_text                      String              @default("")
+  classification                      data_classification @default(client_internal)
+  scan_status                         String              @default("pending")
+  status                              String              @default("pending")
+  created_at                          DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at                          DateTime            @default(now()) @db.Timestamptz(6)
+  updated_by                          String?             @db.Uuid
+  deleted_at                          DateTime?           @db.Timestamptz(6)
+  deleted_by                          String?             @db.Uuid
+  articles                            articles            @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "attachments_article_id_foreign")
+  users_attachments_deleted_byTousers users?              @relation("attachments_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_attachments_updated_byTousers users?              @relation("attachments_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_attachments_created_byTousers users               @relation("attachments_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "attachments_uploader_id_foreign")
+
+  @@index([article_id], map: "attachments_article_id_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model audit_log {
+  id          BigInt   @id @default(autoincrement())
+  actor_id    String?  @db.Uuid
+  action      String
+  entity_type String
+  entity_id   String?  @db.Uuid
+  meta        Json     @default("{}")
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users?   @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "audit_log_actor_id_foreign")
+
+  @@index([created_at], map: "audit_log_created_at_index")
+  @@index([entity_type, entity_id], map: "audit_log_entity_type_entity_id_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model bookmarks {
+  created_by                        String    @db.Uuid
+  article_id                        String    @db.Uuid
+  created_at                        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                        String?   @db.Uuid
+  deleted_at                        DateTime? @db.Timestamptz(6)
+  deleted_by                        String?   @db.Uuid
+  articles                          articles  @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bookmarks_article_id_foreign")
+  users_bookmarks_deleted_byTousers users?    @relation("bookmarks_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_bookmarks_updated_byTousers users?    @relation("bookmarks_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_bookmarks_created_byTousers users     @relation("bookmarks_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "bookmarks_user_id_foreign")
+
+  @@id([created_by, article_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model clients {
+  id                              String               @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  slug                            String               @unique(map: "clients_slug_unique", where: raw("(deleted_at IS NULL)"))
+  name                            String
+  description                     String               @default("")
+  is_active                       Boolean              @default(true)
+  created_at                      DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                      DateTime             @default(now()) @db.Timestamptz(6)
+  updated_by                      String?              @db.Uuid
+  deleted_at                      DateTime?            @db.Timestamptz(6)
+  deleted_by                      String?              @db.Uuid
+  created_by                      String?              @db.Uuid
+  articles                        articles[]
+  users_clients_created_byTousers users?               @relation("clients_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_clients_deleted_byTousers users?               @relation("clients_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_clients_updated_byTousers users?               @relation("clients_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  projects                        projects[]
+  user_client_access              user_client_access[]
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model comments {
+  id                               String     @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  article_id                       String     @db.Uuid
+  created_by                       String     @db.Uuid
+  parent_id                        String?    @db.Uuid
+  body_md                          String
+  created_at                       DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at                       DateTime   @default(now()) @db.Timestamptz(6)
+  updated_by                       String?    @db.Uuid
+  deleted_at                       DateTime?  @db.Timestamptz(6)
+  deleted_by                       String?    @db.Uuid
+  articles                         articles   @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comments_article_id_foreign")
+  users_comments_deleted_byTousers users?     @relation("comments_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  comments                         comments?  @relation("commentsTocomments", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "comments_parent_id_foreign")
+  other_comments                   comments[] @relation("commentsTocomments")
+  users_comments_updated_byTousers users?     @relation("comments_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_comments_created_byTousers users      @relation("comments_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "comments_user_id_foreign")
+
+  @@index([article_id], map: "comments_article_id_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model projects {
+  id                               String     @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  client_id                        String     @db.Uuid
+  slug                             String
+  name                             String
+  description                      String     @default("")
+  repo_url                         String?
+  tech_stack                       String[]   @default([])
+  status                           String     @default("active")
+  created_at                       DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at                       DateTime   @default(now()) @db.Timestamptz(6)
+  updated_by                       String?    @db.Uuid
+  deleted_at                       DateTime?  @db.Timestamptz(6)
+  deleted_by                       String?    @db.Uuid
+  created_by                       String?    @db.Uuid
+  articles                         articles[]
+  clients                          clients    @relation(fields: [client_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "projects_client_id_foreign")
+  users_projects_created_byTousers users?     @relation("projects_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_projects_deleted_byTousers users?     @relation("projects_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_projects_updated_byTousers users?     @relation("projects_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@unique([client_id, slug], map: "projects_client_id_slug_unique", where: raw("(deleted_at IS NULL)"))
+  @@index([client_id], map: "projects_client_id_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model search_queries {
+  id                                     String                @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  created_by                             String?               @db.Uuid
+  raw_query                              String
+  normalized_query                       String
+  query_kind                             String                @default("text")
+  filters                                Json                  @default("{}")
+  result_count                           Int                   @default(0)
+  created_at                             DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at                             DateTime              @default(now()) @db.Timestamptz(6)
+  updated_by                             String?               @db.Uuid
+  deleted_at                             DateTime?             @db.Timestamptz(6)
+  deleted_by                             String?               @db.Uuid
+  article_impressions                    article_impressions[]
+  users_search_queries_deleted_byTousers users?                @relation("search_queries_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_search_queries_updated_byTousers users?                @relation("search_queries_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_search_queries_created_byTousers users?                @relation("search_queries_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction, map: "search_queries_user_id_foreign")
+
+  @@index([created_at])
+  @@index([normalized_query], map: "search_queries_normalized_query_index")
+  @@index([result_count], map: "search_queries_result_count_index")
+  @@index([normalized_query, created_at(sort: Desc)], map: "search_queries_unmet_idx", where: raw("(result_count = 0)"))
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tag_aliases {
+  alias_slug                          String
+  canonical_tag_id                    String    @db.Uuid
+  created_at                          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                          String?   @db.Uuid
+  deleted_at                          DateTime? @db.Timestamptz(6)
+  deleted_by                          String?   @db.Uuid
+  created_by                          String?   @db.Uuid
+  tags                                tags      @relation(fields: [canonical_tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_tag_aliases_created_byTousers users?    @relation("tag_aliases_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_tag_aliases_deleted_byTousers users?    @relation("tag_aliases_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_tag_aliases_updated_byTousers users?    @relation("tag_aliases_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@id([alias_slug, canonical_tag_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tag_similarity_ignores {
+  tag_id                                             String    @db.Uuid
+  canonical_tag_id                                   String    @db.Uuid
+  created_at                                         DateTime  @default(now()) @db.Timestamptz(6)
+  created_by                                         String?   @db.Uuid
+  updated_at                                         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                                         String?   @db.Uuid
+  deleted_at                                         DateTime? @db.Timestamptz(6)
+  deleted_by                                         String?   @db.Uuid
+  tags_tag_similarity_ignores_canonical_tag_idTotags tags      @relation("tag_similarity_ignores_canonical_tag_idTotags", fields: [canonical_tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_tag_similarity_ignores_created_byTousers     users?    @relation("tag_similarity_ignores_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_tag_similarity_ignores_deleted_byTousers     users?    @relation("tag_similarity_ignores_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  tags_tag_similarity_ignores_tag_idTotags           tags      @relation("tag_similarity_ignores_tag_idTotags", fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_tag_similarity_ignores_updated_byTousers     users?    @relation("tag_similarity_ignores_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@id([tag_id, canonical_tag_id])
+  @@index([canonical_tag_id], map: "tag_similarity_ignores_canonical")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tags {
+  id                                                                   String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  slug                                                                 String                   @unique(map: "tags_slug_unique", where: raw("(deleted_at IS NULL)"))
+  display_name                                                         String
+  kind                                                                 tag_kind                 @default(freeform)
+  is_canonical                                                         Boolean                  @default(false)
+  created_by                                                           String?                  @db.Uuid
+  created_at                                                           DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_at                                                           DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_by                                                           String?                  @db.Uuid
+  deleted_at                                                           DateTime?                @db.Timestamptz(6)
+  deleted_by                                                           String?                  @db.Uuid
+  article_tags                                                         article_tags[]
+  tag_aliases                                                          tag_aliases[]
+  tag_similarity_ignores_tag_similarity_ignores_canonical_tag_idTotags tag_similarity_ignores[] @relation("tag_similarity_ignores_canonical_tag_idTotags")
+  tag_similarity_ignores_tag_similarity_ignores_tag_idTotags           tag_similarity_ignores[] @relation("tag_similarity_ignores_tag_idTotags")
+  users_tags_created_byTousers                                         users?                   @relation("tags_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "tags_created_by_foreign")
+  users_tags_deleted_byTousers                                         users?                   @relation("tags_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_tags_updated_byTousers                                         users?                   @relation("tags_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+
+  @@index([is_canonical], map: "tags_is_canonical_index")
+  @@index([kind], map: "tags_kind_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model user_client_access {
+  user_id                                    String    @db.Uuid
+  client_id                                  String    @db.Uuid
+  source                                     String    @default("keycloak")
+  created_at                                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at                                 DateTime  @default(now()) @db.Timestamptz(6)
+  updated_by                                 String?   @db.Uuid
+  deleted_at                                 DateTime? @db.Timestamptz(6)
+  deleted_by                                 String?   @db.Uuid
+  created_by                                 String?   @db.Uuid
+  clients                                    clients   @relation(fields: [client_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_client_access_client_id_foreign")
+  users_user_client_access_created_byTousers users?    @relation("user_client_access_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  users_user_client_access_deleted_byTousers users?    @relation("user_client_access_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_user_client_access_updated_byTousers users?    @relation("user_client_access_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_user_client_access_user_idTousers    users     @relation("user_client_access_user_idTousers", fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "user_client_access_user_id_foreign")
+
+  @@id([user_id, client_id])
+  @@index([client_id], map: "user_client_access_client_id_index")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model users {
+  id                                                              String                   @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  keycloak_sub                                                    String                   @unique(map: "users_keycloak_sub_unique")
+  email                                                           String                   @unique(map: "users_email_unique")
+  display_name                                                    String
+  role                                                            String                   @default("viewer")
+  is_active                                                       Boolean                  @default(true)
+  created_at                                                      DateTime                 @default(now()) @db.Timestamptz(6)
+  identity_role                                                   String?
+  role_override                                                   String?
+  updated_at                                                      DateTime                 @default(now()) @db.Timestamptz(6)
+  updated_by                                                      String?                  @db.Uuid
+  deleted_at                                                      DateTime?                @db.Timestamptz(6)
+  deleted_by                                                      String?                  @db.Uuid
+  created_by                                                      String?                  @db.Uuid
+  article_code_blocks_article_code_blocks_created_byTousers       article_code_blocks[]    @relation("article_code_blocks_created_byTousers")
+  article_code_blocks_article_code_blocks_deleted_byTousers       article_code_blocks[]    @relation("article_code_blocks_deleted_byTousers")
+  article_code_blocks_article_code_blocks_updated_byTousers       article_code_blocks[]    @relation("article_code_blocks_updated_byTousers")
+  article_impressions_article_impressions_created_byTousers       article_impressions[]    @relation("article_impressions_created_byTousers")
+  article_impressions_article_impressions_deleted_byTousers       article_impressions[]    @relation("article_impressions_deleted_byTousers")
+  article_impressions_article_impressions_updated_byTousers       article_impressions[]    @relation("article_impressions_updated_byTousers")
+  article_revisions_article_revisions_deleted_byTousers           article_revisions[]      @relation("article_revisions_deleted_byTousers")
+  article_revisions_article_revisions_created_byTousers           article_revisions[]      @relation("article_revisions_created_byTousers")
+  article_revisions_article_revisions_updated_byTousers           article_revisions[]      @relation("article_revisions_updated_byTousers")
+  article_share_links_article_share_links_created_byTousers       article_share_links[]    @relation("article_share_links_created_byTousers")
+  article_share_links_article_share_links_deleted_byTousers       article_share_links[]    @relation("article_share_links_deleted_byTousers")
+  article_share_links_article_share_links_updated_byTousers       article_share_links[]    @relation("article_share_links_updated_byTousers")
+  article_tags_article_tags_created_byTousers                     article_tags[]           @relation("article_tags_created_byTousers")
+  article_tags_article_tags_deleted_byTousers                     article_tags[]           @relation("article_tags_deleted_byTousers")
+  article_tags_article_tags_updated_byTousers                     article_tags[]           @relation("article_tags_updated_byTousers")
+  article_views_article_views_created_byTousers                   article_views[]          @relation("article_views_created_byTousers")
+  article_views_article_views_deleted_byTousers                   article_views[]          @relation("article_views_deleted_byTousers")
+  article_views_article_views_updated_byTousers                   article_views[]          @relation("article_views_updated_byTousers")
+  article_views_article_views_user_idTousers                      article_views[]          @relation("article_views_user_idTousers")
+  articles_articles_created_byTousers                             articles[]               @relation("articles_created_byTousers")
+  articles_articles_deleted_byTousers                             articles[]               @relation("articles_deleted_byTousers")
+  articles_articles_published_byTousers                           articles[]               @relation("articles_published_byTousers")
+  articles_articles_updated_byTousers                             articles[]               @relation("articles_updated_byTousers")
+  attachments_attachments_deleted_byTousers                       attachments[]            @relation("attachments_deleted_byTousers")
+  attachments_attachments_updated_byTousers                       attachments[]            @relation("attachments_updated_byTousers")
+  attachments_attachments_created_byTousers                       attachments[]            @relation("attachments_created_byTousers")
+  audit_log                                                       audit_log[]
+  bookmarks_bookmarks_deleted_byTousers                           bookmarks[]              @relation("bookmarks_deleted_byTousers")
+  bookmarks_bookmarks_updated_byTousers                           bookmarks[]              @relation("bookmarks_updated_byTousers")
+  bookmarks_bookmarks_created_byTousers                           bookmarks[]              @relation("bookmarks_created_byTousers")
+  clients_clients_created_byTousers                               clients[]                @relation("clients_created_byTousers")
+  clients_clients_deleted_byTousers                               clients[]                @relation("clients_deleted_byTousers")
+  clients_clients_updated_byTousers                               clients[]                @relation("clients_updated_byTousers")
+  comments_comments_deleted_byTousers                             comments[]               @relation("comments_deleted_byTousers")
+  comments_comments_updated_byTousers                             comments[]               @relation("comments_updated_byTousers")
+  comments_comments_created_byTousers                             comments[]               @relation("comments_created_byTousers")
+  projects_projects_created_byTousers                             projects[]               @relation("projects_created_byTousers")
+  projects_projects_deleted_byTousers                             projects[]               @relation("projects_deleted_byTousers")
+  projects_projects_updated_byTousers                             projects[]               @relation("projects_updated_byTousers")
+  search_queries_search_queries_deleted_byTousers                 search_queries[]         @relation("search_queries_deleted_byTousers")
+  search_queries_search_queries_updated_byTousers                 search_queries[]         @relation("search_queries_updated_byTousers")
+  search_queries_search_queries_created_byTousers                 search_queries[]         @relation("search_queries_created_byTousers")
+  tag_aliases_tag_aliases_created_byTousers                       tag_aliases[]            @relation("tag_aliases_created_byTousers")
+  tag_aliases_tag_aliases_deleted_byTousers                       tag_aliases[]            @relation("tag_aliases_deleted_byTousers")
+  tag_aliases_tag_aliases_updated_byTousers                       tag_aliases[]            @relation("tag_aliases_updated_byTousers")
+  tag_similarity_ignores_tag_similarity_ignores_created_byTousers tag_similarity_ignores[] @relation("tag_similarity_ignores_created_byTousers")
+  tag_similarity_ignores_tag_similarity_ignores_deleted_byTousers tag_similarity_ignores[] @relation("tag_similarity_ignores_deleted_byTousers")
+  tag_similarity_ignores_tag_similarity_ignores_updated_byTousers tag_similarity_ignores[] @relation("tag_similarity_ignores_updated_byTousers")
+  tags_tags_created_byTousers                                     tags[]                   @relation("tags_created_byTousers")
+  tags_tags_deleted_byTousers                                     tags[]                   @relation("tags_deleted_byTousers")
+  tags_tags_updated_byTousers                                     tags[]                   @relation("tags_updated_byTousers")
+  user_client_access_user_client_access_created_byTousers         user_client_access[]     @relation("user_client_access_created_byTousers")
+  user_client_access_user_client_access_deleted_byTousers         user_client_access[]     @relation("user_client_access_deleted_byTousers")
+  user_client_access_user_client_access_updated_byTousers         user_client_access[]     @relation("user_client_access_updated_byTousers")
+  user_client_access_user_client_access_user_idTousers            user_client_access[]     @relation("user_client_access_user_idTousers")
+  users_users_created_byTousers                                   users?                   @relation("users_created_byTousers", fields: [created_by], references: [id], onUpdate: NoAction)
+  other_users_users_created_byTousers                             users[]                  @relation("users_created_byTousers")
+  users_users_deleted_byTousers                                   users?                   @relation("users_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  other_users_users_deleted_byTousers                             users[]                  @relation("users_deleted_byTousers")
+  users_users_updated_byTousers                                   users?                   @relation("users_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  other_users_users_updated_byTousers                             users[]                  @relation("users_updated_byTousers")
+  verifications_verifications_deleted_byTousers                   verifications[]          @relation("verifications_deleted_byTousers")
+  verifications_verifications_updated_byTousers                   verifications[]          @relation("verifications_updated_byTousers")
+  verifications_verifications_created_byTousers                   verifications[]          @relation("verifications_created_byTousers")
+
+  @@index([role], map: "users_role_index")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model verifications {
+  id                                    String               @id @default(dbgenerated("uuid_generate_v7()")) @db.Uuid
+  article_id                            String               @db.Uuid
+  created_by                            String               @db.Uuid
+  outcome                               verification_outcome
+  note                                  String               @default("")
+  created_at                            DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                            DateTime             @default(now()) @db.Timestamptz(6)
+  updated_by                            String?              @db.Uuid
+  deleted_at                            DateTime?            @db.Timestamptz(6)
+  deleted_by                            String?              @db.Uuid
+  articles                              articles             @relation(fields: [article_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "verifications_article_id_foreign")
+  users_verifications_deleted_byTousers users?               @relation("verifications_deleted_byTousers", fields: [deleted_by], references: [id], onUpdate: NoAction)
+  users_verifications_updated_byTousers users?               @relation("verifications_updated_byTousers", fields: [updated_by], references: [id], onUpdate: NoAction)
+  users_verifications_created_byTousers users                @relation("verifications_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "verifications_user_id_foreign")
+
+  @@unique([article_id, created_by], map: "verifications_article_id_created_by_unique")
+}
+
+enum article_status {
+  draft
+  published
+  outdated
+  archived
+}
+
+enum data_classification {
+  general_knowledge
+  client_internal
+  client_confidential
+  secret
+}
+
+enum tag_kind {
+  technology
+  category
+  error_code
+  environment
+  layer
+  freeform
+}
+
+enum verification_outcome {
+  worked
+  did_not_work
+  different_cause
+}

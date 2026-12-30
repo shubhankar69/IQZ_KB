@@ -1,10 +1,9 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { Kysely, sql } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/configuration';
 import { describeDatabaseError } from '../common/logging/sanitize';
-import type { Database } from './types';
 
 /**
  * How often the audit log is swept.
@@ -32,7 +31,7 @@ export class AuditRetentionService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
-    private readonly db: Kysely<Database>,
+    private readonly db: PrismaClient,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly logger: PinoLogger,
   ) {}
@@ -63,11 +62,11 @@ export class AuditRetentionService implements OnModuleInit, OnModuleDestroy {
    */
   async sweep(): Promise<void> {
     try {
-      const rows = await sql<{ removed: number }>`
+      const rows = await this.db.$queryRaw<{ removed: number }[]>`
         select app_purge_audit_log(${this.config.auditRetentionDays}::int) as removed
-      `.execute(this.db);
+      `;
 
-      const removed = Number(rows.rows[0]?.removed ?? 0);
+      const removed = Number(rows[0]?.removed ?? 0);
 
       if (removed > 0) {
         this.logger.info({

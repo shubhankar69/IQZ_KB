@@ -6,10 +6,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import { Kysely, sql } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import type { Response } from 'express';
-import type { Database } from '../../db/types';
 import { Public } from '../../common/decorators/public.decorator';
 import { describeDatabaseError } from '../../common/logging/sanitize';
 import { MetricsService } from '../../common/metrics/metrics.service';
@@ -87,7 +86,7 @@ class ReadinessTimeout extends Error {
 @Controller('health')
 export class HealthController {
   constructor(
-    private readonly db: Kysely<Database>,
+    private readonly db: PrismaClient,
     private readonly logger: PinoLogger,
     private readonly metrics: MetricsService,
   ) {}
@@ -214,7 +213,7 @@ export class HealthController {
     });
 
     try {
-      await Promise.race([sql`select 1`.execute(this.db), timeout]);
+      await Promise.race([this.db.$queryRaw`select 1`, timeout]);
     } finally {
       if (timer) clearTimeout(timer);
     }

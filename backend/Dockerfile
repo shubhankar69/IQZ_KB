@@ -24,6 +24,11 @@ RUN npm ci
 
 COPY . .
 
+# The Prisma client is generated from the schema. It is a build step like
+# any other: the schema is the source and the client is what the
+# application imports.
+RUN npm run db:generate
+
 RUN npm run build
 
 # ---------------------------------------------------------------------------
@@ -39,6 +44,14 @@ COPY package.json package-lock.json ./
 
 RUN npm ci --omit=dev --ignore-scripts \
   && npm cache clean --force
+
+# The generated Prisma client.
+#
+# Prisma's client package is a thin wrapper; the part that knows the
+# schema is generated into `node_modules/.prisma`, and it is generated
+# rather than published, so it has to be copied in. It is copied after
+# `npm ci`, which empties `node_modules` and fills it again.
+COPY --from=build /app/node_modules/.prisma node_modules/.prisma
 
 COPY --from=build /app/dist dist
 

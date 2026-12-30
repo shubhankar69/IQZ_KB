@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { Kysely } from 'kysely';
+import { PrismaClient } from '@prisma/client';
 import type { TagSource } from '../../shared';
-import type { Database, TagSelect } from '../../db/types';
+import type { TagSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -24,7 +24,7 @@ type ArticleTagRow = Pick<
  */
 @Injectable()
 export class ArticleTagRepository {
-  constructor(private readonly db: Kysely<Database>) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The tags of many articles, in one query.
@@ -35,49 +35,76 @@ export class ArticleTagRepository {
   async forArticles(articleIds: string[]): Promise<ArticleTagRow[]> {
     if (articleIds.length === 0) return [];
 
-    return this.db
-      .selectFrom('article_tags')
-      .where('article_tags.deleted_at', 'is', null)
-      .innerJoin('tags', 'tags.id', 'article_tags.tag_id')
-      /**
-       * A tag is deleted by a stamp, not by removing the row, so the
-       * foreign key never fires and the links survive it. Without this
-       * predicate a deleted tag stays on every article that carries it,
-       * and a curator who removed a mistaken tag sees it still there.
-       */
-      .where('tags.deleted_at', 'is', null)
-      .select([
-        'article_tags.article_id',
-        'tags.id',
-        'tags.slug',
-        'tags.display_name',
-        'tags.kind',
-        'tags.is_canonical',
-        'article_tags.source',
-      ])
-      .where('article_tags.article_id', 'in', articleIds)
-      .execute();
+    const rows = await this.db.article_tags.findMany({
+      where: {
+        deleted_at: null,
+        article_id: { in: articleIds },
+        /**
+         * A tag is deleted by a stamp, not by removing the row, so the
+         * foreign key never fires and the links survive it. Without this
+         * predicate a deleted tag stays on every article that carries it,
+         * and a curator who removed a mistaken tag sees it still there.
+         */
+        tags: { deleted_at: null },
+      },
+      select: {
+        article_id: true,
+        source: true,
+        tags: {
+          select: {
+            id: true,
+            slug: true,
+            display_name: true,
+            kind: true,
+            is_canonical: true,
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      article_id: row.article_id,
+      id: row.tags.id,
+      slug: row.tags.slug,
+      display_name: row.tags.display_name,
+      kind: row.tags.kind,
+      is_canonical: row.tags.is_canonical,
+      source: row.source as TagSource,
+    }));
   }
 
   /**
    * The tags of one article.
    */
   async forArticle(articleId: string): Promise<ArticleTagRow[]> {
-    return this.db
-      .selectFrom('article_tags')
-      .where('article_tags.deleted_at', 'is', null)
-      .innerJoin('tags', 'tags.id', 'article_tags.tag_id')
-      .where('tags.deleted_at', 'is', null)
-      .select([
-        'tags.id',
-        'tags.slug',
-        'tags.display_name',
-        'tags.kind',
-        'tags.is_canonical',
-        'article_tags.source',
-      ])
-      .where('article_tags.article_id', '=', articleId)
-      .execute();
+    const rows = await this.db.article_tags.findMany({
+      where: {
+        deleted_at: null,
+        article_id: articleId,
+        tags: { deleted_at: null },
+      },
+      select: {
+        source: true,
+        tags: {
+          select: {
+            id: true,
+            slug: true,
+            display_name: true,
+            kind: true,
+            is_canonical: true,
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => ({
+      id: row.tags.id,
+      slug: row.tags.slug,
+      display_name: row.tags.display_name,
+      kind: row.tags.kind,
+      is_canonical: row.tags.is_canonical,
+      source: row.source as TagSource,
+    }));
   }
 
   /**
@@ -90,18 +117,15 @@ export class ArticleTagRepository {
    * still filed under it.
    */
   async countForTag(user: AuthenticatedUser, tagId: string): Promise<number> {
-    const rows = await withUser(this.db, user.id, (trx) =>
-      trx
-        .selectFrom('article_tags')
-        .where('article_tags.deleted_at', 'is', null)
-        .innerJoin('articles', 'articles.id', 'article_tags.article_id')
-        .where('articles.deleted_at', 'is', null)
-        .select((eb) => eb.fn.countAll<string>().as('n'))
-        .where('tag_id', '=', tagId)
-        .execute(),
+    return withUser(this.db, user.id, (tx) =>
+      tx.article_tags.count({
+        where: {
+          deleted_at: null,
+          tag_id: tagId,
+          articles: { deleted_at: null },
+        },
+      }),
     );
-
-    return Number(rows[0]?.n ?? 0);
   }
 
   /**
@@ -115,23 +139,25 @@ export class ArticleTagRepository {
     articleId: string,
     links: Array<{ tagId: string; source: TagSource }>,
   ): Promise<void> {
-    await withUser(this.db, user.id, async (trx) => {
-      await trx.deleteFrom('article_tags').where('article_id', '=', articleId).execute();
+    await withUser(this.db, user.id, async (tx) => {
+      await tx.article_tags.deleteMany({ where: { article_id: articleId } });
 
       if (links.length === 0) return;
 
-      await trx
-        .insertInto('article_tags')
-        .values(
-          links.map((link) => ({
-            article_id: articleId,
-            tag_id: link.tagId,
-            source: link.source,
-            ...createStamp(user.id),
-          })),
-        )
-        .onConflict((oc) => oc.columns(['article_id', 'tag_id']).doNothing())
-        .execute();
+      /**
+       * The links are written in one statement, and a link that is already
+       * there is left alone: the pair is the primary key, and the same
+       * article cannot carry the same tag twice.
+       */
+      await tx.article_tags.createMany({
+        data: links.map((link) => ({
+          article_id: articleId,
+          tag_id: link.tagId,
+          source: link.source,
+          ...createStamp(user.id),
+        })),
+        skipDuplicates: true,
+      });
     });
   }
 
@@ -148,36 +174,26 @@ export class ArticleTagRepository {
   ): Promise<void> {
     const now = new Date();
 
-    await withUser(this.db, user.id, async (trx) => {
-      await trx
-        .insertInto('article_tags')
-        .columns([
-          'article_id',
-          'tag_id',
-          'source',
-          'created_at',
-          'created_by',
-          'updated_at',
-          'updated_by',
-        ])
-        .expression((eb) =>
-          eb
-            .selectFrom('article_tags')
-            .select([
-              'article_id',
-              eb.val(canonicalTagId).as('tag_id'),
-              'source',
-              eb.val(now).as('created_at'),
-              eb.val(user.id).as('created_by'),
-              eb.val(now).as('updated_at'),
-              eb.val(user.id).as('updated_by'),
-            ])
-            .where('tag_id', '=', aliasTagId),
-        )
-        .onConflict((oc) => oc.columns(['article_id', 'tag_id']).doNothing())
-        .execute();
+    await withUser(this.db, user.id, async (tx) => {
+      /**
+       * The move is an insert that reads the links it is moving, so it
+       * cannot be written as a typed query.
+       */
+      await tx.$executeRaw`
+        INSERT INTO article_tags (article_id, tag_id, source, created_at, created_by, updated_at, updated_by)
+        SELECT article_id,
+               ${canonicalTagId}::uuid,
+               source,
+               ${now}::timestamptz,
+               ${user.id}::uuid,
+               ${now}::timestamptz,
+               ${user.id}::uuid
+          FROM article_tags
+         WHERE tag_id = ${aliasTagId}::uuid
+        ON CONFLICT (article_id, tag_id) DO NOTHING
+      `;
 
-      await trx.deleteFrom('article_tags').where('tag_id', '=', aliasTagId).execute();
+      await tx.article_tags.deleteMany({ where: { tag_id: aliasTagId } });
     });
   }
 }
