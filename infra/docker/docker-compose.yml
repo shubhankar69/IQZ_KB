@@ -1,0 +1,189 @@
+name: iqz-kb
+
+# PostgreSQL and Keycloak live behind the `stack` profile so they do not
+# fight an existing instance for ports 5432 and 8080.
+#
+#   docker compose up -d                          → MinIO only
+#   docker compose --profile stack up -d          → everything self-contained
+#
+# If PostgreSQL and Keycloak are already running on this machine, use
+# infra/setup/README.md instead: this file then only needs to provide MinIO.
+#
+# Every service below writes to stdout and is collected by the container
+# runtime's `json-file` driver, which rotates at 10 MB and keeps five
+# files. Without the cap the driver writes to the node filesystem and
+# nothing rotates it, so a container that talks for long enough fills the
+# disk it is on. The cap is the difference between a log that is bounded
+# and a log that is a denial of service against its own host.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '5'
+
+services:
+  postgres:
+    logging: *default-logging
+    image: postgres:16-alpine
+    container_name: iqz-kb-postgres
+    restart: unless-stopped
+    profiles: ['stack']
+    environment:
+      POSTGRES_USER: iqz_admin
+      POSTGRES_PASSWORD: iqz_admin_dev
+      POSTGRES_DB: iqz_kb
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Creates the application and identity roles. Runs once, on first boot.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U iqz_admin -d iqz_kb']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  keycloak:
+    logging: *default-logging
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: iqz-kb-keycloak
+    restart: unless-stopped
+    profiles: ['stack']
+    command: start-dev --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/iqz_keycloak
+      KC_DB_USERNAME: iqz_admin
+      KC_DB_PASSWORD: iqz_admin_dev
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: 'true'
+      KC_HOSTNAME: http://localhost:8080
+      KC_HEALTH_ENABLED: 'true'
+      # Lets the local SPA be treated as a legitimate origin.
+      KC_WEB_ORIGINS: 'http://localhost:5173'
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The management port (9000) is only reachable from inside the
+      # container. bash is required for /dev/tcp, so it is invoked
+      # explicitly rather than through CMD-SHELL's default /bin/sh.
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          "exec 3<>/dev/tcp/localhost/9000; echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '\"UP\"' <&3",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  minio:
+    logging: *default-logging
+    image: minio/minio:latest
+    container_name: iqz-kb-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Creates the attachment bucket once MinIO is up.
+  minio-init:
+    logging: *default-logging
+    image: minio/mc:latest
+    container_name: iqz-kb-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+        mc alias set local http://minio:9000 minioadmin minioadmin &&
+        mc mb --ignore-existing local/iqz-kb-attachments &&
+        mc anonymous set none local/iqz-kb-attachments &&
+        echo 'MinIO bucket ready.'
+      "
+
+  # The API, in a container.
+  #
+  # It is behind its own profile so that the development workflow, which
+  # runs the API on the host with a watcher, is not disturbed by it. The
+  # container is the production shape.
+  #
+  # The log goes to stdout and the runtime collects it, with the same
+  # rotation as everything else in this file. The container does not run
+  # the migrations: a container that migrates on its way up will migrate
+  # twice when two of them start at once, and the operator runs them
+  # with `npm run db:migrate` before the first container comes up.
+  api:
+    logging: *default-logging
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    container_name: iqz-kb-api
+    restart: unless-stopped
+    profiles: ['prod']
+    environment:
+      NODE_ENV: production
+      API_PORT: '3000'
+      # The log is written as JSON in production: the form a collector
+      # reads, not the form a person reads.
+      LOG_PRETTY: 'false'
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      IDENTITY_DATABASE_URL: ${IDENTITY_DATABASE_URL:?set IDENTITY_DATABASE_URL}
+      KEYCLOAK_BASE_URL: ${KEYCLOAK_BASE_URL:?set KEYCLOAK_BASE_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:?set KEYCLOAK_REALM}
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:?set KEYCLOAK_CLIENT_ID}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:?set APP_PUBLIC_URL}
+      S3_ENDPOINT: ${S3_ENDPOINT:?set S3_ENDPOINT}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:?set the rate limits}
+      RATE_LIMIT_OVERALL: ${RATE_LIMIT_OVERALL:?set the rate limits}
+      RATE_LIMIT_ROUTE: ${RATE_LIMIT_ROUTE:?set the rate limits}
+      RATE_LIMIT_SEARCH: ${RATE_LIMIT_SEARCH:?set the rate limits}
+      RATE_LIMIT_DETECT: ${RATE_LIMIT_DETECT:?set the rate limits}
+      RATE_LIMIT_NEAR_DUPLICATES: ${RATE_LIMIT_NEAR_DUPLICATES:?set the rate limits}
+      RATE_LIMIT_DUPLICATE_CHECK: ${RATE_LIMIT_DUPLICATE_CHECK:?set the rate limits}
+      RATE_LIMIT_COMMENT: ${RATE_LIMIT_COMMENT:?set the rate limits}
+      RATE_LIMIT_ARTICLE_WRITE: ${RATE_LIMIT_ARTICLE_WRITE:?set the rate limits}
+      RATE_LIMIT_ATTACHMENT_WRITE: ${RATE_LIMIT_ATTACHMENT_WRITE:?set the rate limits}
+      RATE_LIMIT_ADMIN_WRITE: ${RATE_LIMIT_ADMIN_WRITE:?set the rate limits}
+      RATE_LIMIT_AUTHENTICATION_FAILURE: ${RATE_LIMIT_AUTHENTICATION_FAILURE:?set the rate limits}
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  minio-data:

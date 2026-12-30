@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IQZ KB</title>
+    <meta
+      name="description"
+      content="Search known technical issues and their fixes across IQZ client projects."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <!--
+      The app asks for nothing from a third party.
+
+      The fonts are the system's own, so there is no stylesheet to
+      fetch from Google and no preconnect to warm up. The referrer
+      policy is the other half of the same promise: a request the app
+      does make carries no page address with it, so a third party is
+      never told which article was read.
+    -->
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

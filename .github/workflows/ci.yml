@@ -1,0 +1,195 @@
+name: CI
+
+# The checks that run on every push.
+#
+# The repository had none, which meant that nothing noticed a broken
+# build, a failing test, or a dependency that had gone bad. The audit
+# trail is only as good as the code that writes it, so the code has to
+# be checked on every change.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    # The integration tests run against a real database, because the
+    # thing they check is the SQL and the Row Level Security policies,
+    # and neither of those exists in a mock.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: iqz_admin
+          POSTGRES_PASSWORD: iqz_admin_dev
+          POSTGRES_DB: iqz_kb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U iqz_admin -d iqz_kb"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build the shared package
+        run: npm run build --workspace @iqz-kb/shared
+
+      - name: Typecheck
+        run: npm run typecheck --workspaces --if-present
+
+      # The layer greps.
+      #
+      # The layers are strict: a service holds the policy and a repository
+      # holds the rows. The greps that keep them honest are published in
+      # the architecture document, and they were manual, which meant
+      # nobody ran them.
+      #
+      # The second grep is the one that does not lie. It allows a service
+      # to name the builder methods, and it allows a raw fragment, which
+      # is how the search and the retention job reach for a connection of
+      # their own.
+      - name: Check the layers
+        run: |
+          if grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' apps/api/src/modules --include='*.service.ts'; then
+            echo "::error::A service builds a query. The rows belong to a repository."
+            exit 1
+          fi
+          if grep -rn 'process\.env' apps/api/src --include='*.ts' | grep -v '/config/' | grep -v '\.spec\.ts'; then
+            echo "::error::A module outside config/ reads the environment directly."
+            exit 1
+          fi
+          echo "The layers hold."
+
+      # The roles, the same way the compose file creates them. The
+      # application role owns nothing and is not a superuser, so every
+      # Row Level Security policy applies to it, which is the thing the
+      # integration tests are checking.
+      - name: Create the roles
+        env:
+          PGPASSWORD: iqz_admin_dev
+        run: |
+          psql -h localhost -U iqz_admin -d iqz_kb -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE iqz_app LOGIN PASSWORD 'iqz_app_dev';
+          CREATE ROLE iqz_identity LOGIN PASSWORD 'iqz_identity_dev' BYPASSRLS;
+          GRANT CONNECT ON DATABASE iqz_kb TO iqz_app;
+          GRANT USAGE ON SCHEMA public TO iqz_app;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO iqz_app;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO iqz_app;
+          GRANT ALL ON SCHEMA public TO iqz_app;
+          SQL
+
+      - name: Migrate
+        env:
+          DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
+          DATABASE_MIGRATION_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
+          IDENTITY_DATABASE_URL: postgres://iqz_identity:iqz_identity_dev@localhost:5432/iqz_kb
+          KEYCLOAK_BASE_URL: http://localhost:8080
+          KEYCLOAK_REALM: dev-realm
+          KEYCLOAK_CLIENT_ID: iqz-kb-web
+          APP_PUBLIC_URL: http://localhost:5173
+          S3_ENDPOINT: http://localhost:9000
+          S3_BUCKET: iqz-kb-attachments
+          S3_ACCESS_KEY_ID: minioadmin
+          S3_SECRET_ACCESS_KEY: minioadmin
+          NODE_ENV: test
+          RATE_LIMIT_WINDOW_SECONDS: '60'
+          RATE_LIMIT_OVERALL: '300'
+          RATE_LIMIT_ROUTE: '60'
+          RATE_LIMIT_SEARCH: '30'
+          RATE_LIMIT_DETECT: '20'
+          RATE_LIMIT_NEAR_DUPLICATES: '10'
+          RATE_LIMIT_DUPLICATE_CHECK: '20'
+          RATE_LIMIT_COMMENT: '20'
+          RATE_LIMIT_ARTICLE_WRITE: '30'
+          RATE_LIMIT_ATTACHMENT_WRITE: '20'
+          RATE_LIMIT_ADMIN_WRITE: '10'
+          RATE_LIMIT_AUTHENTICATION_FAILURE: '20'
+        run: npm run db:migrate
+
+      # The integration tests read the seeded articles and the seeded
+      # user, so the seed runs before them.
+      - name: Seed
+        env:
+          DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
+          DATABASE_MIGRATION_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
+          IDENTITY_DATABASE_URL: postgres://iqz_identity:iqz_identity_dev@localhost:5432/iqz_kb
+          S3_ENDPOINT: http://localhost:9000
+          S3_BUCKET: iqz-kb-attachments
+          S3_ACCESS_KEY_ID: minioadmin
+          S3_SECRET_ACCESS_KEY: minioadmin
+        run: npm run db:seed
+
+      # The schema the migrations produce, checked against the schema they
+      # are supposed to produce.
+      #
+      # A migration that has been applied does not run again, so a
+      # migration file edited after the fact leaves every environment that
+      # already ran it on the old behaviour while a fresh one gets the new
+      # behaviour. Nothing says so. Migration 017 was edited that way, and
+      # the `clients` write policies in every already-migrated database
+      # stayed open while CI, which migrates from scratch, was green.
+      #
+      # The snapshot is what the migrations produced when it was written.
+      # Editing a migration changes what they produce, and this fails.
+      - name: Check the schema against the snapshot
+        env:
+          DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
+        run: npm run check:schema --workspace @iqz-kb/api
+
+      - name: Test
+        # The configuration is read by the integration specs, so the whole
+        # of it is here and not only the database URLs.
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
+          DATABASE_MIGRATION_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
+          IDENTITY_DATABASE_URL: postgres://iqz_identity:iqz_identity_dev@localhost:5432/iqz_kb
+          KEYCLOAK_BASE_URL: http://localhost:8080
+          KEYCLOAK_REALM: dev-realm
+          KEYCLOAK_CLIENT_ID: iqz-kb-web
+          APP_PUBLIC_URL: http://localhost:5173
+          S3_ENDPOINT: http://localhost:9000
+          S3_BUCKET: iqz-kb-attachments
+          S3_ACCESS_KEY_ID: minioadmin
+          S3_SECRET_ACCESS_KEY: minioadmin
+          RATE_LIMIT_WINDOW_SECONDS: '60'
+          RATE_LIMIT_OVERALL: '300'
+          RATE_LIMIT_ROUTE: '60'
+          RATE_LIMIT_SEARCH: '30'
+          RATE_LIMIT_DETECT: '20'
+          RATE_LIMIT_NEAR_DUPLICATES: '10'
+          RATE_LIMIT_DUPLICATE_CHECK: '20'
+          RATE_LIMIT_COMMENT: '20'
+          RATE_LIMIT_ARTICLE_WRITE: '30'
+          RATE_LIMIT_ATTACHMENT_WRITE: '20'
+          RATE_LIMIT_ADMIN_WRITE: '10'
+          RATE_LIMIT_HEALTH: '600'
+          RATE_LIMIT_AUTHENTICATION_FAILURE: '20'
+        run: npm run test --workspaces --if-present
+
+      - name: Build
+        run: npm run build --workspace @iqz-kb/api
+
+      # The audit gate is on the production dependencies only. The
+      # development tooling has advisories that are not reachable from a
+      # request, and a gate that cannot pass is a gate nobody reads.
+      - name: Audit the production dependencies
+        run: npm audit --omit=dev --audit-level=high

@@ -1,0 +1,35 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": ["vite/client"],
+    /**
+     * The shared package, from source.
+     *
+     * Vite aliases `@iqz-kb/shared` to `packages/shared/src` (see
+     * vite.config.ts), so that is what the browser runs. Without this the
+     * typechecker followed `node_modules` to the built `dist`, which is
+     * only as fresh as the last build: a type added to the shared source
+     * passed in the editor and in the tests and failed `tsc`, or the other
+     * way round, depending on when `dist` was last written.
+     */
+    "paths": {
+      "@iqz-kb/shared": ["../../packages/shared/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

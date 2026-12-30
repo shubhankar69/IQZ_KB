@@ -1,0 +1,19 @@
+# The build context.
+#
+# Everything the image does not need, so that a change to it does not
+# invalidate the layer that installed the dependencies, and so that a
+# file that has no business in an image does not end up in one.
+node_modules
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+**/*.log
+.git
+.github
+docs
+infra
+apps/web

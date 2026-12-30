@@ -1,0 +1,1945 @@
+{
+  "policies": [
+    {
+      "table": "article_code_blocks",
+      "policy": "article_code_blocks_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_code_blocks",
+      "policy": "article_code_blocks_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_code_blocks",
+      "policy": "article_code_blocks_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_code_blocks.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_code_blocks",
+      "policy": "article_code_blocks_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_impressions",
+      "policy": "article_impressions_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_impressions.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_impressions",
+      "policy": "impressions_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))"
+    },
+    {
+      "table": "article_impressions",
+      "policy": "impressions_update",
+      "command": "w",
+      "using_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))",
+      "check_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))"
+    },
+    {
+      "table": "article_revisions",
+      "policy": "article_revisions_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_revisions",
+      "policy": "article_revisions_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_revisions",
+      "policy": "article_revisions_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_revisions.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_revisions",
+      "policy": "article_revisions_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_tags",
+      "policy": "article_tags_delete",
+      "command": "d",
+      "using_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_tags",
+      "policy": "article_tags_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_tags",
+      "policy": "article_tags_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "article_tags",
+      "policy": "article_tags_update",
+      "command": "w",
+      "using_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "article_views",
+      "policy": "article_views_delete",
+      "command": "d",
+      "using_expr": "app_is_admin()",
+      "check_expr": ""
+    },
+    {
+      "table": "article_views",
+      "policy": "article_views_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "((deleted_at IS NULL) AND (user_id = app_current_user_id()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_views.article_id))))"
+    },
+    {
+      "table": "article_views",
+      "policy": "article_views_select",
+      "command": "r",
+      "using_expr": "((user_id = app_current_user_id()) OR app_is_admin())",
+      "check_expr": ""
+    },
+    {
+      "table": "article_views",
+      "policy": "article_views_update",
+      "command": "w",
+      "using_expr": "app_is_admin()",
+      "check_expr": "app_is_admin()"
+    },
+    {
+      "table": "articles",
+      "policy": "articles_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "articles",
+      "policy": "articles_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "articles",
+      "policy": "articles_select",
+      "command": "r",
+      "using_expr": "(app_is_admin() OR (status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) OR (created_by = app_current_user_id()) OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
+      "check_expr": ""
+    },
+    {
+      "table": "articles",
+      "policy": "articles_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "attachments",
+      "policy": "attachments_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "attachments",
+      "policy": "attachments_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "attachments",
+      "policy": "attachments_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = attachments.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "attachments",
+      "policy": "attachments_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "audit_log",
+      "policy": "audit_log_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "true"
+    },
+    {
+      "table": "audit_log",
+      "policy": "audit_log_select",
+      "command": "r",
+      "using_expr": "app_is_admin()",
+      "check_expr": ""
+    },
+    {
+      "table": "bookmarks",
+      "policy": "bookmarks_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "bookmarks",
+      "policy": "bookmarks_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "bookmarks",
+      "policy": "bookmarks_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = bookmarks.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "bookmarks",
+      "policy": "bookmarks_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "clients",
+      "policy": "clients_delete",
+      "command": "d",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "clients",
+      "policy": "clients_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "clients",
+      "policy": "clients_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "clients",
+      "policy": "clients_update",
+      "command": "w",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "comments",
+      "policy": "comments_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "comments",
+      "policy": "comments_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "comments",
+      "policy": "comments_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = comments.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "comments",
+      "policy": "comments_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "projects",
+      "policy": "projects_delete",
+      "command": "d",
+      "using_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "projects",
+      "policy": "projects_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "projects",
+      "policy": "projects_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "projects",
+      "policy": "projects_update",
+      "command": "w",
+      "using_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "search_queries",
+      "policy": "search_queries_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "((deleted_at IS NULL) AND ((created_by = app_current_user_id()) OR (created_by IS NULL)))"
+    },
+    {
+      "table": "search_queries",
+      "policy": "search_queries_select",
+      "command": "r",
+      "using_expr": "((created_by = app_current_user_id()) OR app_is_admin())",
+      "check_expr": ""
+    },
+    {
+      "table": "tag_aliases",
+      "policy": "tag_aliases_delete",
+      "command": "d",
+      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "tag_aliases",
+      "policy": "tag_aliases_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "tag_aliases",
+      "policy": "tag_aliases_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "tag_aliases",
+      "policy": "tag_aliases_update",
+      "command": "w",
+      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "tag_similarity_ignores",
+      "policy": "tag_similarity_ignores_delete",
+      "command": "d",
+      "using_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
+      "check_expr": ""
+    },
+    {
+      "table": "tag_similarity_ignores",
+      "policy": "tag_similarity_ignores_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))"
+    },
+    {
+      "table": "tag_similarity_ignores",
+      "policy": "tag_similarity_ignores_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "tag_similarity_ignores",
+      "policy": "tag_similarity_ignores_update",
+      "command": "w",
+      "using_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
+      "check_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))"
+    },
+    {
+      "table": "tags",
+      "policy": "tags_delete",
+      "command": "d",
+      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "tags",
+      "policy": "tags_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR ((kind = 'freeform'::tag_kind) AND (is_canonical = false))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "tags",
+      "policy": "tags_select",
+      "command": "r",
+      "using_expr": "true",
+      "check_expr": ""
+    },
+    {
+      "table": "tags",
+      "policy": "tags_update",
+      "command": "w",
+      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "user_client_access",
+      "policy": "user_client_access_delete",
+      "command": "d",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "user_client_access",
+      "policy": "user_client_access_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "user_client_access",
+      "policy": "user_client_access_select",
+      "command": "r",
+      "using_expr": "((user_id = app_current_user_id()) OR app_is_admin())",
+      "check_expr": ""
+    },
+    {
+      "table": "user_client_access",
+      "policy": "user_client_access_update",
+      "command": "w",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "users",
+      "policy": "users_delete",
+      "command": "d",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "users",
+      "policy": "users_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "users",
+      "policy": "users_select",
+      "command": "r",
+      "using_expr": "((id = app_current_user_id()) OR app_is_admin())",
+      "check_expr": ""
+    },
+    {
+      "table": "users",
+      "policy": "users_update",
+      "command": "w",
+      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "verifications",
+      "policy": "verifications_delete",
+      "command": "d",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": ""
+    },
+    {
+      "table": "verifications",
+      "policy": "verifications_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    },
+    {
+      "table": "verifications",
+      "policy": "verifications_select",
+      "command": "r",
+      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = verifications.article_id)))",
+      "check_expr": ""
+    },
+    {
+      "table": "verifications",
+      "policy": "verifications_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
+      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
+    }
+  ],
+  "columns": [
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "content",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "content_hash",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "language",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "position",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_code_blocks",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "clicked",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "position",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "query_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_impressions",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "edit_summary",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "revision",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "snapshot",
+      "data_type": "jsonb",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_revisions",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "source",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "tag_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_tags",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "user_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_views",
+      "column_name": "viewed_hour",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "classification",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "click_count",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "client_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "code_text",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "code_tsv",
+      "data_type": "tsvector",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "duplicate_of_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "error_fingerprint",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "error_fragment",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "error_signature",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "impression_count",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "prose_tsv",
+      "data_type": "tsvector",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "published_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "published_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "root_cause",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "slug",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "solution_md",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "status",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "superseded_by_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "symptom",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "title",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "version_scope",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "articles",
+      "column_name": "view_count",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "checksum",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "classification",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "extracted_text",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "filename",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "mime_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "scan_status",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "size_bytes",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "storage_key",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "attachments",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "action",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "actor_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "entity_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "entity_type",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "audit_log",
+      "column_name": "meta",
+      "data_type": "jsonb",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "bookmarks",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "description",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "is_active",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "name",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "slug",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "clients",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "body_md",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "parent_id",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "comments",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "knex_migrations",
+      "column_name": "batch",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "knex_migrations",
+      "column_name": "id",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "knex_migrations",
+      "column_name": "migration_time",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "knex_migrations",
+      "column_name": "name",
+      "data_type": "character varying",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "knex_migrations_lock",
+      "column_name": "index",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "knex_migrations_lock",
+      "column_name": "is_locked",
+      "data_type": "integer",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "client_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "description",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "name",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "repo_url",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "slug",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "tech_stack",
+      "data_type": "ARRAY",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "projects",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "filters",
+      "data_type": "jsonb",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "normalized_query",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "query_kind",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "raw_query",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "result_count",
+      "data_type": "integer",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "search_queries",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "alias_slug",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "canonical_tag_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_aliases",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "canonical_tag_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "tag_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tag_similarity_ignores",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "display_name",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "is_canonical",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "kind",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "slug",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "tags",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "client_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "source",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "user_client_access",
+      "column_name": "user_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "display_name",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "email",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "identity_role",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "is_active",
+      "data_type": "boolean",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "keycloak_sub",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "role",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "role_override",
+      "data_type": "text",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "users",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "users",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "note",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "outcome",
+      "data_type": "USER-DEFINED",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "verifications",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    }
+  ],
+  "rls": [
+    {
+      "table": "article_code_blocks",
+      "rls_enabled": true
+    },
+    {
+      "table": "article_impressions",
+      "rls_enabled": true
+    },
+    {
+      "table": "article_revisions",
+      "rls_enabled": true
+    },
+    {
+      "table": "article_tags",
+      "rls_enabled": true
+    },
+    {
+      "table": "article_views",
+      "rls_enabled": true
+    },
+    {
+      "table": "articles",
+      "rls_enabled": true
+    },
+    {
+      "table": "attachments",
+      "rls_enabled": true
+    },
+    {
+      "table": "audit_log",
+      "rls_enabled": true
+    },
+    {
+      "table": "bookmarks",
+      "rls_enabled": true
+    },
+    {
+      "table": "clients",
+      "rls_enabled": true
+    },
+    {
+      "table": "comments",
+      "rls_enabled": true
+    },
+    {
+      "table": "knex_migrations",
+      "rls_enabled": false
+    },
+    {
+      "table": "knex_migrations_lock",
+      "rls_enabled": false
+    },
+    {
+      "table": "projects",
+      "rls_enabled": true
+    },
+    {
+      "table": "search_queries",
+      "rls_enabled": true
+    },
+    {
+      "table": "tag_aliases",
+      "rls_enabled": true
+    },
+    {
+      "table": "tag_similarity_ignores",
+      "rls_enabled": true
+    },
+    {
+      "table": "tags",
+      "rls_enabled": true
+    },
+    {
+      "table": "user_client_access",
+      "rls_enabled": true
+    },
+    {
+      "table": "users",
+      "rls_enabled": true
+    },
+    {
+      "table": "verifications",
+      "rls_enabled": true
+    }
+  ]
+}

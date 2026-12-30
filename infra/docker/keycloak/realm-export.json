@@ -1,0 +1,224 @@
+{
+  "realm": "dev-realm",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": false,
+  "accessTokenLifespan": 1800,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "roles": {
+    "realm": []
+  },
+  "defaultRoles": [],
+  "groups": [
+    {
+      "name": "client-acme",
+      "path": "/client-acme"
+    },
+    {
+      "name": "client-globex",
+      "path": "/client-globex"
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "iqz-kb-groups",
+      "description": "Exposes Keycloak groups so the API can map them to client access grants",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true",
+            "claim.name": "groups"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "profile",
+    "email",
+    "roles",
+    "web-origins",
+    "iqz-kb-groups"
+  ],
+  "clients": [
+    {
+      "clientId": "iqz-kb-web",
+      "name": "IQZ KB Web",
+      "description": "Public client. The SPA performs the authorization-code + PKCE exchange directly against Keycloak and holds the resulting access token.",
+      "enabled": true,
+      "roles": [
+        {
+          "name": "admin",
+          "description": "Full access: manage users, clients, taxonomy, and access grants"
+        },
+        {
+          "name": "editor",
+          "description": "Publish, curate the tag taxonomy, flag articles outdated"
+        },
+        {
+          "name": "developer",
+          "description": "Create and publish articles, verify fixes, attach files"
+        },
+        {
+          "name": "viewer",
+          "description": "Read and search only"
+        }
+      ],
+      "defaultClientRoles": [],
+      "clientAuthenticatorType": "client-secret",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/login",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "email",
+        "iqz-kb-groups"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "iqz-kb-web",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@iqz.test",
+      "email": "admin@iqz.test",
+      "emailVerified": true,
+      "firstName": "IQZ",
+      "lastName": "Admin",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "adminpass123",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/client-acme",
+        "/client-globex"
+      ],
+      "clientRoles": {
+        "iqz-kb-web": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "editor@iqz.test",
+      "email": "editor@iqz.test",
+      "emailVerified": true,
+      "firstName": "IQZ",
+      "lastName": "Editor",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "editorpass123",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/client-acme"
+      ],
+      "clientRoles": {
+        "iqz-kb-web": [
+          "editor"
+        ]
+      }
+    },
+    {
+      "username": "dev@iqz.test",
+      "email": "dev@iqz.test",
+      "emailVerified": true,
+      "firstName": "Dev",
+      "lastName": "User",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "dev123",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/client-acme"
+      ],
+      "clientRoles": {
+        "iqz-kb-web": [
+          "developer"
+        ]
+      }
+    },
+    {
+      "username": "viewer@iqz.test",
+      "email": "viewer@iqz.test",
+      "emailVerified": true,
+      "firstName": "Read",
+      "lastName": "Only",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "viewerpass123",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/client-acme"
+      ],
+      "clientRoles": {
+        "iqz-kb-web": [
+          "viewer"
+        ]
+      }
+    }
+  ]
+}
