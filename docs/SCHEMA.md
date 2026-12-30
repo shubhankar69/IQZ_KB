@@ -1,7 +1,7 @@
 # IQZ KB: Database Schema
 
 Reference for the PostgreSQL schema. The migrations in
-`apps/api/src/db/migrations/` are the source of truth; this document describes
+`backend/src/db/migrations/` are the source of truth; this document describes
 what they produce.
 
 The picture of it (all nineteen tables and the relationships between them) is
@@ -646,7 +646,7 @@ SELECT set_config('app.user_id', '<uuid>', true);
 The `true` makes it transaction-local, so it evaporates afterwards and a
 pooled connection never carries one user's identity into another user's
 query. Every application query goes through `withUser()` in
-`apps/api/src/db/database.ts`.
+`backend/src/db/database.ts`.
 
 A request that carries a share link's token sets a second setting the same
 way, `app.share_token_hash`, to the hash of the token. An unset setting and

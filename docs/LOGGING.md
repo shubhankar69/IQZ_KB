@@ -72,7 +72,7 @@ record: the request line, the refusals a guard wrote, the error a filter
 wrote and the label on the request counter all say the same thing the
 same way, so a reader does not have to know which convention a line
 follows. The route and the method together name the operation. See
-`routeOf` in `apps/api/src/common/logging/route.ts`.
+`routeOf` in `backend/src/common/logging/route.ts`.
 
 ## The events
 
@@ -84,7 +84,7 @@ happened in it.
 The six security events are named by the vocabulary the audit log shares
 with them, so one list filters both: `auth.login`, `auth.logout`,
 `auth.denied` and `audit.read` are actions in
-`packages/shared/src/audit.ts`, and they are the same actions here.
+`backend/src/shared/audit.ts`, and they are the same actions here.
 
 | Event | Where it is written | Why |
 |---|---|---|
@@ -119,13 +119,13 @@ A refusal is written to the audit log only while it is still evidence.
 Ten refusals per caller per minute go through; after that they are
 counted and written to the log alone, because a table a caller can fill
 in bulk is not a record. See `DURABLE_REFUSALS_PER_MINUTE` in
-`apps/api/src/common/security-audit-logger.service.ts`.
+`backend/src/common/security-audit-logger.service.ts`.
 
 The reasons a request is refused with are a closed list:
 `role_not_permitted`, `no_principal`, `origin_not_allowed`,
 `not_the_author_or_editor`, `only_an_editor_may_de_escalate` and
 `restricted_content_not_revealed`. They live in
-`apps/api/src/common/refusal.ts`, and the reason travels with the answer
+`backend/src/common/refusal.ts`, and the reason travels with the answer
 rather than being written at the throw site, so a refusal made inside a
 service is recorded with the request that caused it.
 
@@ -136,7 +136,7 @@ purpose, so a caller trying the API over and over left no trace.
 
 ## What never reaches a record
 
-- **Credentials.** The redaction list in `apps/api/src/logger/redaction.ts`
+- **Credentials.** The redaction list in `backend/src/logger/redaction.ts`
   is applied by the logger itself, so it applies to every path into the
   log rather than to the paths somebody remembered. The header paths are
   exact, and the credential paths cover the top level of a record and
@@ -144,7 +144,7 @@ purpose, so a caller trying the API over and over left no trace.
   writes flat records, and the only nesting is a body a caller put in.
   The library matches one path segment per wildcard and has none that
   matches any depth, so the depth is written out one path at a time, and
-  `apps/api/src/logger/redaction.spec.ts` is what says so.
+  `backend/src/logger/redaction.spec.ts` is what says so.
 - **The query string and the headers.** The request is written by a
   custom serialiser that keeps the method and the path and nothing else.
   A header is where a credential nobody thought to redact would be, and
@@ -156,7 +156,7 @@ purpose, so a caller trying the API over and over left no trace.
 - **SQL.** A database error is reduced to its code and a short message.
   The statement that failed, the row that caused it and the schema are
   dropped: `describeDatabaseError` in
-  `apps/api/src/common/logging/sanitize.ts`.
+  `backend/src/common/logging/sanitize.ts`.
 - **Stack traces in production.** The stack says where the application
   is installed. It is written outside production and not inside it.
 - **Control characters.** A value that carries a newline could forge a
@@ -165,7 +165,7 @@ purpose, so a caller trying the API over and over left no trace.
 - **The raw text of a search.** The text a user pasted into the search
   box is scrubbed before it is stored, because the product is built
   around pasting stack traces and a stack trace carries a connection
-  string. See `apps/api/src/common/logging/redact-secrets.ts`.
+  string. See `backend/src/common/logging/redact-secrets.ts`.
 
 ## The configuration
 
@@ -261,13 +261,13 @@ however many requests are made.
 
 ## The scripts
 
-The scripts in `apps/api/scripts/` are the ones that create and remove
+The scripts in `backend/scripts/` are the ones that create and remove
 rows and that change a realm. They are the most likely of anything in
 the repository to be run against an environment that is not a development
 one, and their output is the most likely to end up in a build log that
 somebody else can read.
 
-So two rules, in `apps/api/scripts/lib/guard.js`:
+So two rules, in `backend/scripts/lib/guard.js`:
 
 - **A script refuses to run against a production environment.** It says
   so and exits.

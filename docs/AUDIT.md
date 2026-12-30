@@ -1,7 +1,10 @@
 # IQZ KB: Architecture and Design Audit
 
 **Date:** 2026-12-25
-**Scope:** the entire repository: `apps/api`, `apps/web`, `packages/shared`, `docs`, `infra`, CI
+**Scope:** the entire repository: `backend`, `frontend`, `docs`, `infra`, CI
+> **Paths.** The file paths cited below were rewritten when the repository was split into
+> `backend/` and `frontend/`, and the shared package became `src/shared` inside each
+> app. The findings themselves are unchanged.
 **Method:** full read of every source file, plus runtime verification against the local Postgres
 **Status:** analysis complete, P0 remediated, P1 onward proposed and awaiting approval
 **Verification pass:** 2026-12-25, after the remediation. Every P0 fix and every open finding was
@@ -69,7 +72,7 @@ The layering is real, not aspirational. The grep the project publishes in
 `docs/ARCHITECTURE.md:1427-1429` still returns nothing:
 
 ```
-grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' apps/api/src/modules --include='*.service.ts'
+grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' backend/src/modules --include='*.service.ts'
 → (no results)
 ```
 
@@ -147,13 +150,13 @@ RLS-scoped connection would make the invariant structural.
 
 | Duplication | Locations | Note |
 |---|---|---|
-| Author-or-editor rule (F-02) | `articles.service.ts:385`, `:528`, `:678` | `canEditArticle` already exists in `packages/shared/src/permissions.ts:61-69` and its own docstring says "the same rule on both sides of the wire, so the button in the UI and the check in the API cannot disagree". **The API did not import it.** |
+| Author-or-editor rule (F-02) | `articles.service.ts:385`, `:528`, `:678` | `canEditArticle` already exists in `backend/src/shared/permissions.ts:61-69` and its own docstring says "the same rule on both sides of the wire, so the button in the UI and the check in the API cannot disagree". **The API did not import it.** |
 | Article summary builder | `search.service.ts:162-192` vs `articles/article.mapper.ts:40-63` | The mapper's doc says "four copies of a summary builder is four places for the shape to drift". The search was the fourth copy, and it already handled dates differently. |
 | "Find the article or 404" | `articles.service.ts:753`, `article-resolver.service.ts:23`, `attachments.service.ts:373` | `ArticleResolverService` exists to be the single resolver; two services re-implemented it. |
 | Search ranking SQL | `search-query.ts:37` (prod), `search-query.integration.spec.ts:102` (test), `scripts/verify-search.js:48` (script) | Three copies of the ranking expression. A change to the ranking does not reach the verification script. |
 | KB status list | `search-query.ts:190` vs `browse.repository.ts:15` | `['published','outdated']` written twice. |
 | Retention job | `search-retention.service.ts` vs `db/audit-retention.service.ts` | Identical class shape, identical 1-hour constant, identical lifecycle. |
-| `plural` | `packages/shared/src/text.ts:64` vs `apps/web/src/lib/format.ts:82` | Byte-for-byte identical, including the doc comment. |
+| `plural` | `backend/src/shared/text.ts:64` vs `frontend/src/lib/format.ts:82` | Byte-for-byte identical, including the doc comment. |
 | `sha256(token)` | `auth.service.ts:365` vs `common/throttle.ts:269` | |
 | Patch mapping | `clients.service.ts:148`, `projects.service.ts:121`, `admin-users.service.ts:134` | Three hand-written "build a patch from a DTO" loops. `assertPatchNotEmpty` was shared but the mapping beside it was not. |
 | "Is this an error code / a stack frame" | `query-classifier.ts:15-26`, `tags/tag.detector.ts:19,23`, `common/error-fingerprint.ts:295-311` | Already drifted: `tag.detector.ts` recognises `MySQL #NNNN`, `query-classifier.ts` does not. |
@@ -238,7 +241,7 @@ api: auth → clients
 
 ### Dependency direction
 
-Correct everywhere in the API. The web is the mild exception: `apps/web/src/lib/query-keys.ts:3-16`
+Correct everywhere in the API. The web is the mild exception: `frontend/src/lib/query-keys.ts:3-16`
 states *"Every key the app uses is written down here, and nowhere else"*, but three sites bypassed
 it (`DraftRow.tsx:47`, `VerifyFixButtons.tsx:55`, `SearchPage.tsx:344`), which is exactly the drift
 the registry was written to prevent.
@@ -276,10 +279,10 @@ looks like when it is missed.
 
 | Issue | Evidence |
 |---|---|
-| `packages/shared/src/types.ts` holds 9 unrelated domains in 487 lines | Banners at `:10-26`, `:28-52`, `:54-106`, `:108-316`, `:318-345`, `:347-384`, `:386-402`, `:404-463`, `:465-487`. Mixes wire DTOs with domain vocabulary (`TAG_SOURCES` at `:83`). |
-| `packages/shared/src/permissions.ts` holds 4 unrelated concerns in 273 lines | Role ranking `:8-83`, classification policy `:85-109`+`:184-273`, vocabularies `:111-151`, numeric limits `:153-182`. `ARTICLE_MAX_TAGS` is an API input limit sitting next to the UI's role checks. |
+| `backend/src/shared/types.ts` holds 9 unrelated domains in 487 lines | Banners at `:10-26`, `:28-52`, `:54-106`, `:108-316`, `:318-345`, `:347-384`, `:386-402`, `:404-463`, `:465-487`. Mixes wire DTOs with domain vocabulary (`TAG_SOURCES` at `:83`). |
+| `backend/src/shared/permissions.ts` holds 4 unrelated concerns in 273 lines | Role ranking `:8-83`, classification policy `:85-109`+`:184-273`, vocabularies `:111-151`, numeric limits `:153-182`. `ARTICLE_MAX_TAGS` is an API input limit sitting next to the UI's role checks. |
 | Response DTOs live in two places | `common/dto/domain.dto.ts` (1083 lines, 17 classes from six modules) *and* per-module `*.response.ts`. The convention is inconsistent. |
-| `@iqz-kb/shared` ships server-only policy to the browser | `packages/shared/src/index.ts:1-11` is a flat `export *` barrel. `rate-limit.ts`, `query-params.ts`, `pagination.ts` and `search.ts` (which holds `RANKING_WEIGHTS`, the ranking formula) have **zero web consumers**. Tree-shaking keeps them out of the bundle today, so this is structural rather than an active leak, but the browser and the server import the same barrel. |
+| `@iqz-kb/shared` ships server-only policy to the browser | `backend/src/shared/index.ts:1-11` is a flat `export *` barrel. `rate-limit.ts`, `query-params.ts`, `pagination.ts` and `search.ts` (which holds `RANKING_WEIGHTS`, the ranking formula) have **zero web consumers**. Tree-shaking keeps them out of the bundle today, so this is structural rather than an active leak, but the browser and the server import the same barrel. |
 
 ---
 
@@ -292,7 +295,7 @@ looks like when it is missed.
 **F-03: `PATCH /articles/:slug` returned 500 and applied nothing**
 
 - **Principle:** correctness / SRP (identifier handling at the service boundary)
-- **File:** `apps/api/src/modules/articles/articles.service.ts`, method `ArticlesService.update`
+- **File:** `backend/src/modules/articles/articles.service.ts`, method `ArticlesService.update`
 - **Lines:** 383, 449, 472, 475, 478 (as they stood when the defect was found; the same five
   sites are at `:384`, `:477`, `:500`, `:503`, `:506` in the fixed file)
 - **Confidence:** HIGH (verified against source, and the regression test was confirmed to fail
@@ -321,14 +324,14 @@ Every sibling path converted first: `publish` (`:551`), `markCurrent` (`:591`), 
 opaque 500 instead of the documented 404.
 
 **Fix:** use `existing.id` at all five write sites. **Regression test:**
-`apps/api/src/modules/articles/articles.update.spec.ts` (8 tests, all confirmed to fail against the
+`backend/src/modules/articles/articles.update.spec.ts` (8 tests, all confirmed to fail against the
 reverted fix).
 
 ---
 
 **F-04: `GET /api/me/searches` returned every user's search text to an admin, unaudited**
 
-- **File:** `apps/api/src/modules/analytics/analytics.repository.ts`, `AnalyticsRepository.mySearches`
+- **File:** `backend/src/modules/analytics/analytics.repository.ts`, `AnalyticsRepository.mySearches`
 - **Lines:** 92-119 (builder 103-118)
 - **Confidence:** HIGH
 
@@ -348,7 +351,7 @@ connection strings.
 claimed it did not.
 
 **Fix:** add `.where('search_queries.created_by', '=', user.id)`. **Regression test:**
-`apps/api/src/db/repository-sql.spec.ts`, which compiles the real repository's statement and
+`backend/src/db/repository-sql.spec.ts`, which compiles the real repository's statement and
 asserts the filter is present.
 
 ---
@@ -356,9 +359,9 @@ asserts the filter is present.
 **F-05: Manual client grants could be revoked by the sign-in reconciliation; Keycloak grants could become permanent**
 
 - **Files:**
-  - `apps/api/src/modules/admin/client-access.repository.ts:95-97`
-  - `apps/api/src/modules/auth/identity.repository.ts:143-145`
-  - `apps/api/src/modules/auth/auth.service.ts:295-322`
+  - `backend/src/modules/admin/client-access.repository.ts:95-97`
+  - `backend/src/modules/auth/identity.repository.ts:143-145`
+  - `backend/src/modules/auth/auth.service.ts:295-322`
 - **Confidence:** HIGH
 
 Both upserts set `source` on insert but not on conflict. `undeleteStamp`
@@ -375,7 +378,7 @@ grant and writes an `access.revoke` audit row naming the administrator's action 
 removed it.
 
 This contradicted `admin-access.service.ts:44-46` (*"Manual grants survive the reconciliation that
-runs on every sign-in"*) and `packages/shared/src/types.ts:436-441`. It also made
+runs on every sign-in"*) and `backend/src/shared/types.ts:436-441`. It also made
 `AdminAccessService.revokeAccess` refuse to revoke it (`admin-access.service.ts:91-96`), because it
 still said `keycloak`.
 
@@ -387,14 +390,14 @@ indefinitely, under a grant the console showed as manual.
 **Fix:** `grant()` now sets `source: 'manual'` on conflict. `grantFromGroup()` sets a
 `case when user_client_access.source = 'manual' then 'manual' else 'keycloak' end` expression, so
 a manual grant stays manual and a group grant becomes a group grant. **Regression tests:**
-`apps/api/src/db/repository-sql.spec.ts` (2 tests, both confirmed to fail against the reverted
+`backend/src/db/repository-sql.spec.ts` (2 tests, both confirmed to fail against the reverted
 fixes).
 
 ---
 
 **F-06: Any S3 error became "your upload failed" and marked the attachment failed**
 
-- **File:** `apps/api/src/modules/attachments/storage.service.ts`, `StorageService.verifyObject`
+- **File:** `backend/src/modules/attachments/storage.service.ts`, `StorageService.verifyObject`
 - **Lines:** 84-104
 - **Confidence:** HIGH
 
@@ -426,7 +429,7 @@ blaming the client.
 returns `{exists: false}` only for a genuine 404 (`NotFound`/`NoSuchKey`/`httpStatusCode === 404`)
 and raises the new error otherwise. `AttachmentsService.completeUpload` catches it, logs it, and
 answers **503** without marking the attachment failed. **Regression test:**
-`apps/api/src/modules/attachments/storage.service.spec.ts` (5 tests, confirmed to fail against the
+`backend/src/modules/attachments/storage.service.spec.ts` (5 tests, confirmed to fail against the
 reverted fix).
 
 ---
@@ -437,7 +440,7 @@ reverted fix).
 
 **F-01: Article create/update are multi-write with no transaction**
 
-- **File:** `apps/api/src/modules/articles/articles.service.ts`, methods `create` (305-376) and
+- **File:** `backend/src/modules/articles/articles.service.ts`, methods `create` (305-376) and
   `update` (378-492)
 - **Confidence:** HIGH
 
@@ -476,11 +479,11 @@ delegated agent for those modules failed. It was confirmed against the running d
 
 - **Principle:** correctness / the soft-delete invariant
 - **Files:**
-  - `apps/api/src/modules/tags/article-tag.repository.ts:35-53` (`forArticles`) and `:58-73`
+  - `backend/src/modules/tags/article-tag.repository.ts:35-53` (`forArticles`) and `:58-73`
     (`forArticle`)
-  - `apps/api/src/modules/search/search-query.ts:279-287` (the tag facet CTE)
-  - `apps/api/src/modules/tags/tag-taxonomy.service.ts:255-256` (the misleading comment)
-  - `apps/api/src/db/migrations/018_deleted_rows_are_filtered_by_the_application.js:52, 54`
+  - `backend/src/modules/search/search-query.ts:279-287` (the tag facet CTE)
+  - `backend/src/modules/tags/tag-taxonomy.service.ts:255-256` (the misleading comment)
+  - `backend/src/db/migrations/018_deleted_rows_are_filtered_by_the_application.js:52, 54`
 - **Confidence:** HIGH (code reading plus a live-database probe)
 
 `tags.remove` is a **soft** delete (`tag.repository.ts:300-308` sets `deleted_at`). The FK
@@ -523,7 +526,7 @@ facet CTE in `search-query.ts`, and correct the comment at `tag-taxonomy.service
 
 **F-07: Search client/project facets silently omit most clients for a non-admin**
 
-- **File:** `apps/api/src/modules/search/search-query.ts`, `facetCtes`
+- **File:** `backend/src/modules/search/search-query.ts`, `facetCtes`
 - **Lines:** 262-312 (`client_facets` 287-298, `project_facets` 299-310)
 - **Confidence:** HIGH (verified against the live database)
 
@@ -552,7 +555,7 @@ the facet CTEs should not join through `clients`/`projects`.
 
 **F-08: `GET /api/browse/articles?clientId=` (empty value) returned 500**
 
-- **Files:** `apps/api/src/modules/browse/browse.controller.ts:118-125`,
+- **Files:** `backend/src/modules/browse/browse.controller.ts:118-125`,
   `browse.repository.ts:118-126`
 - **Confidence:** HIGH
 
@@ -562,14 +565,14 @@ identical bug was already fixed in the sibling module: `search.controller.ts:168
 `clientId: clientId || undefined`.
 
 **Fix:** reject an empty value explicitly and pass `|| undefined` to the repository.
-**Regression test:** `apps/api/src/modules/browse/browse.controller.spec.ts` (2 tests, confirmed to
+**Regression test:** `backend/src/modules/browse/browse.controller.spec.ts` (2 tests, confirmed to
 fail against the reverted fix).
 
 ---
 
 **F-09: RLS denials surfaced as 500 instead of 403**
 
-- **Files:** `apps/api/src/modules/clients/projects.service.ts:65-102`,
+- **Files:** `backend/src/modules/clients/projects.service.ts:65-102`,
   `project.repository.ts:111-132`, `common/filters/all-exceptions.filter.ts:54-57`
 - **Confidence:** HIGH (demonstrated at runtime: `42501 new row violates row-level security policy
   for table "projects"`)
@@ -588,14 +591,14 @@ authorization decision.
 **Fix:** added `isInsufficientPrivilege` to `postgres-errors.ts` and translated `42501` to a 403 in
 `AllExceptionsFilter`, with a body that says what happened. The translation is in the filter rather
 than in each service because the refusal can arrive on any write. **Regression tests:**
-`apps/api/src/common/filters/all-exceptions.filter.spec.ts` (2 tests, confirmed to fail against the
+`backend/src/common/filters/all-exceptions.filter.spec.ts` (2 tests, confirmed to fail against the
 reverted fix).
 
 ---
 
 **F-10: Sign-out reported success when the token revocation had failed**
 
-- **File:** `apps/api/src/modules/auth/session.service.ts:96-127`
+- **File:** `backend/src/modules/auth/session.service.ts:96-127`
 - **Confidence:** HIGH
 
 `revoke` swallowed both a network failure and a non-2xx response, and `session.controller.ts` then
@@ -610,14 +613,14 @@ worthless"*) was not kept on the failure path.
 `revoked: boolean` (with a matching `LogoutResponseDto` field and an `auth.logout` audit detail).
 The local session still ends either way, because the cookie is cleared either way, but the caller is
 told which of the two happened. **Regression tests:**
-`apps/api/src/modules/auth/session.service.spec.ts` (3 tests) and
+`backend/src/modules/auth/session.service.spec.ts` (3 tests) and
 `session.controller.spec.ts` (4 tests), all confirmed to fail against the reverted fixes.
 
 ---
 
 **F-50: Two web mutations still swallow their failure**
 
-- **File:** `apps/web/src/components/editor/ArticleEditor.tsx`, methods `detect` and `duplicateCheck`
+- **File:** `frontend/src/components/editor/ArticleEditor.tsx`, methods `detect` and `duplicateCheck`
 - **Lines:** 57, 69
 - **Confidence:** HIGH
 - **Status: open. Recommended for P1.**
@@ -635,7 +638,7 @@ failure mode F-14 was raised for. The user presses a button and nothing happens.
 
 **F-11: `ArticlesService` is a god class**
 
-- **File:** `apps/api/src/modules/articles/articles.service.ts` (789 lines, the class spans `:73-789`,
+- **File:** `backend/src/modules/articles/articles.service.ts` (789 lines, the class spans `:73-789`,
   14 public methods, 11 constructor dependencies)
 - **Confidence:** HIGH
 
@@ -658,7 +661,7 @@ three "return to published" paths were not folded into it), and the classificati
 
 **F-12: The most complex SQL in the codebase has no test**
 
-- **File:** `apps/api/src/modules/articles/article.repository.ts:171-245` (`findRelated`: 75 lines of
+- **File:** `backend/src/modules/articles/article.repository.ts:171-245` (`findRelated`: 75 lines of
   raw SQL with a `MATERIALIZED` CTE, a `LEFT JOIN LATERAL` verification aggregate, three similarity
   signals and a session-level `set_config`)
 - **Confidence:** HIGH
@@ -675,7 +678,7 @@ Nothing equivalent existed for `findRelated`.
 **Impact:** the trigram-threshold logic, the `MATERIALIZED` candidate narrowing and the
 `LEFT JOIN LATERAL` aggregate have no regression net. F-03 is the direct consequence of the same gap.
 
-**Status: partly closed.** `apps/api/src/db/repository-sql.spec.ts` now establishes the
+**Status: partly closed.** `backend/src/db/repository-sql.spec.ts` now establishes the
 compile-and-read pattern against the real repositories for the three rules that are enforced by SQL
 shape rather than by TypeScript. `findRelated` still has no test.
 
@@ -683,7 +686,7 @@ shape rather than by TypeScript. `findRelated` still has no test.
 
 **F-13: The two guards that decide who is allowed in have no tests**
 
-- **Files:** `apps/api/src/common/guards/jwt-auth.guard.ts`, `common/guards/roles.guard.ts`,
+- **Files:** `backend/src/common/guards/jwt-auth.guard.ts`, `common/guards/roles.guard.ts`,
   `modules/auth/jwt-verifier.service.ts`
 - **Confidence:** HIGH
 
@@ -702,12 +705,12 @@ out.
 
 **F-14: Web: 14 of 23 mutations swallowed their failure**
 
-- **Files:** `apps/web/src/components/article/ArticleActions.tsx:114-123`,
+- **Files:** `frontend/src/components/article/ArticleActions.tsx:114-123`,
   `pages/admin/UsersSection.tsx:40-61`, `pages/admin/useClientMutations.ts:18-86`,
   `components/article/VerificationPanel.tsx:57-65`, `components/article/CommentsPanel.tsx:70-93`
 - **Confidence:** HIGH
 
-`apps/web/src/lib/errors.ts:11-23` is a single, well-written helper that turns an error into a
+`frontend/src/lib/errors.ts:11-23` is a single, well-written helper that turns an error into a
 sentence. It was used in **6** places. It should have been used in **23**.
 
 **Impact:** a curator clicked "Mark outdated" and the API refused it. The mutation rejected,
@@ -717,14 +720,14 @@ sentence. It was used in **6** places. It should have been used in **23**.
 **Status: fixed.** `errorMessage` is now rendered in `ArticleActions`, `DraftRow`,
 `VerificationPanel`, `CommentsPanel`, `UsersSection`, `TaxonomySection`, `ClientTable`,
 `AttachmentDownload` and `ArticleEditor`. **Regression test:**
-`apps/web/src/components/article/ArticleActions.spec.tsx` (2 tests, confirmed to fail against the
+`frontend/src/components/article/ArticleActions.spec.tsx` (2 tests, confirmed to fail against the
 reverted fixes).
 
 ---
 
 **F-15: Web: "Publish" was offered to every reader**
 
-- **File:** `apps/web/src/components/article/ArticleActions.tsx:147-154`
+- **File:** `frontend/src/components/article/ArticleActions.tsx:147-154`
 - **Confidence:** HIGH
 
 Every other action in the file was permission-guarded (`canCurate && available.includes(...)` at
@@ -743,7 +746,7 @@ reverted fix).
 
 **F-16: Web: the nav badge downloads every draft on every page load**
 
-- **File:** `apps/web/src/components/Layout.tsx:179-180`
+- **File:** `frontend/src/components/Layout.tsx:179-180`
 - **Confidence:** HIGH
 
 ```tsx
@@ -765,11 +768,11 @@ endpoint does not exist.
 
 **F-17: Web: one 1.23 MB bundle, no code splitting**
 
-- **Files:** `apps/web/src/App.tsx:6-13`, `apps/web/vite.config.ts`
+- **Files:** `frontend/src/App.tsx:6-13`, `frontend/vite.config.ts`
 - **Confidence:** HIGH (measured from the committed build output)
 
 ```
-apps/web/dist/assets/index-DlNnrSWg.js   1,232.50 kB   (345.96 kB gzipped)
+frontend/dist/assets/index-DlNnrSWg.js   1,232.50 kB   (345.96 kB gzipped)
 ```
 
 All eight page components are eagerly imported. No `React.lazy`, no `Suspense`, no `manualChunks`.
@@ -783,7 +786,7 @@ all too**, and it is the first thing an unauthenticated visitor downloads.
 
 **F-18: Web: a failed article load was reported as "not found"**
 
-- **Files:** `apps/web/src/pages/ArticlePage.tsx:152-158`, `apps/web/src/pages/EditorPage.tsx:50-52`
+- **Files:** `frontend/src/pages/ArticlePage.tsx:152-158`, `frontend/src/pages/EditorPage.tsx:50-52`
 - **Confidence:** HIGH
 
 A timeout, a 500 and an article that is genuinely not there all produced `NotFoundPanel`, whose
@@ -797,11 +800,11 @@ reason.
 
 **F-19: Web: the client and the server computed tag slugs differently**
 
-- **File:** `apps/web/src/components/TagEditor.tsx:139-144, 159`
+- **File:** `frontend/src/components/TagEditor.tsx:139-144, 159`
 - **Confidence:** HIGH
 
 The web used `typed.toLowerCase()`. The server uses `slugify` from the shared package
-(`apps/api/src/modules/tags/tag-taxonomy.service.ts:51`), which lowercases, collapses every
+(`backend/src/modules/tags/tag-taxonomy.service.ts:51`), which lowercases, collapses every
 non-alphanumeric run to a single dash, strips leading and trailing dashes and truncates to 60
 characters.
 
@@ -812,13 +815,13 @@ exists** → the server slugifies to `spring-boot`, finds it, and refuses with *
 'spring-boot' already exists."*
 
 **Status: fixed.** The web now uses the shared `slugify`. **Regression test:**
-`apps/web/src/components/TagEditor.spec.tsx` (2 tests, confirmed to fail against the reverted fix).
+`frontend/src/components/TagEditor.spec.tsx` (2 tests, confirmed to fail against the reverted fix).
 
 ---
 
 **F-20: Web: tag merge left every article list and search result stale**
 
-- **File:** `apps/web/src/pages/admin/TaxonomySection.tsx:53-62`
+- **File:** `frontend/src/pages/admin/TaxonomySection.tsx:53-62`
 - **Confidence:** HIGH
 
 `mergeTag` invalidated only `['tags']`, while the delete path immediately below it used the correct
@@ -834,7 +837,7 @@ promotion changes the kind, and the kind is what colours the chip in every list)
 
 **F-21: Web: the shared package shipped the server's ranking formula to the browser**
 
-- **File:** `packages/shared/src/index.ts:1-11`
+- **File:** `backend/src/shared/index.ts:1-11`
 - **Confidence:** HIGH
 
 The barrel exports everything. `rate-limit.ts`, `query-params.ts`, `pagination.ts` and `search.ts`
@@ -877,10 +880,10 @@ import the same barrel, so the "this is server policy" boundary does not exist.
 | F-45 | The live `clients` RLS write policies do not match migration 017, and `clients_delete` is absent | `migrations/017_...js:53` vs live `pg_policy` | **Fixed** (as N-03) |
 | F-46 | Audit log label resolution swallows every error | `audit-log.repository.ts:170-172` | Open |
 | F-47 | The last-active-administrator rule is check-then-act | `admin-users.service.ts:119-130` | Open |
-| F-48 | The `web`'s `tsconfig.json` omits `noUncheckedIndexedAccess` that `shared` sets | `packages/shared/tsconfig.json` vs `apps/web/tsconfig.json` | Open |
+| F-48 | The `web`'s `tsconfig.json` omits `noUncheckedIndexedAccess` that the API sets | `backend/tsconfig.json` vs `frontend/tsconfig.json` | Open |
 | F-49 | `apps/api` has no `vitest.config.ts` while `apps/web` does | n/a | Open |
-| F-50 | Two web mutations still swallow their failure (`detect`, `duplicateCheck`) | `apps/web/src/components/editor/ArticleEditor.tsx:57,69` | Open |
-| F-51 | The draft row's Publish button has no permission guard | `apps/web/src/components/article/DraftRow.tsx:85` | Open |
+| F-50 | Two web mutations still swallow their failure (`detect`, `duplicateCheck`) | `frontend/src/components/editor/ArticleEditor.tsx:57,69` | Open |
+| F-51 | The draft row's Publish button has no permission guard | `frontend/src/components/article/DraftRow.tsx:85` | Open |
 
 ---
 
@@ -1014,7 +1017,7 @@ been caught by them:
 | **SOLID** | **6.5 / 10** | Scored per principle against demonstrated code, not intent. SRP 6.5 (two god classes, both measured). OCP 7.0 (closed sets are data, but `searchQuery`'s 10 positional args and `facetCtes`' 3 copies). LSP 8.0 (one interface, honoured). ISP 7.0 (`ArticleSlugService` needs one method from a 12-method repository). DIP 6.5 (infrastructure well isolated, but `withUser` is a convention not a boundary). |
 | **DRY** | **6.0 / 10** | Nine demonstrated true duplications, one already drifted (the error-code rule: `tag.detector.ts` knows `MySQL #NNNN`, `query-classifier.ts` does not) and one already three-way (the ranking SQL: prod, test, script). Offset by genuinely good separation in the excerpt format and the query classifier. |
 | **KISS** | **7.0 / 10** | No interface bloat, deliberate single-interface discipline, a 55-line metrics service. Deducted for dead code (`ClientsService.requireClient`, the unreachable `pickRole` loop, double clamping), the identity-mapping `ArticleCodeBlocksService`, and `searchQuery`'s positional signature. `search-query.ts` at 425 lines was assessed and explicitly **not** counted against the score. |
-| **Clean Architecture** | **6.0 / 10** | Not the target style, and should not be. Scored on whether domain rules are isolated from infrastructure and dependency direction is consistent: it largely is. Deducted for three leaks of business rules into the data layer (the `secret` rule, which used to be hardcoded in `article.repository.ts` and `search-query.ts` and now lives in `packages/shared/src/permissions.ts` and `apps/api/src/modules/articles/secret-visibility.ts`, the KB status list, which is hardcoded in two modules) and for `db/types.ts:100-138` not describing the actual table. |
+| **Clean Architecture** | **6.0 / 10** | Not the target style, and should not be. Scored on whether domain rules are isolated from infrastructure and dependency direction is consistent: it largely is. Deducted for three leaks of business rules into the data layer (the `secret` rule, which used to be hardcoded in `article.repository.ts` and `search-query.ts` and now lives in `backend/src/shared/permissions.ts` and `backend/src/modules/articles/secret-visibility.ts`, the KB status list, which is hardcoded in two modules) and for `db/types.ts:100-138` not describing the actual table. |
 | **Separation of Concerns** | **7.0 / 10** | Strong in the API: controllers are pure delegation, services hold policy, repositories hold rows, `*.mapper.ts` is pure mapping. Deducted for `SearchController` owning every search limit, `AnalyticsService.unmetDemand` mixing an audit decision into a read, `SessionController` writing security events at six call sites, and the inconsistent placement of response DTOs. |
 | **Maintainability** | **6.0 / 10** | Readable, commented with intent, with an architecture contract. But the defect density found by reading alone was high: five CRITICAL/HIGH correctness bugs in code that passed its own tests, and four contract drifts between documentation and implementation (`common/patch.ts`, `auth.controller.ts`'s "takes effect at once", `canDeleteArticle`'s comment, `analytics.controller.ts`'s "their own and nobody else's"). |
 | **Testability** | **5.0 / 10** | The API's 345 tests passed and the pure parts were well covered. Deducted heavily for zero repository tests in `articles`/`attachments`, zero tests for `JwtVerifierService` and both guards, zero tests for `shared/permissions.ts` and `shared/text.ts`, `as never` mocks that defeat the compiler, and the web's HTTP boundary having no test at all while `smoke.spec.tsx` mocks the API layer wholesale. |
@@ -1039,51 +1042,51 @@ F-04) were contradicted by the project's own documentation.
 
 | File | Change |
 |---|---|
-| `apps/api/src/modules/articles/articles.service.ts` | Writes use `existing.id` (F-03); empty patches refused via the shared helper |
-| `apps/api/src/modules/articles/article.repository.ts` | `setStatus` leaves the publication columns alone unless a publication is supplied |
-| `apps/api/src/modules/analytics/analytics.repository.ts` | `mySearches` filters on the owner (F-04) |
-| `apps/api/src/modules/admin/client-access.repository.ts` | The manual grant records its provenance on conflict (F-05) |
-| `apps/api/src/modules/auth/identity.repository.ts` | The group grant keeps a manual grant manual (F-05) |
-| `apps/api/src/modules/attachments/object-storage.ts` | New `ObjectStorageUnavailableError` |
-| `apps/api/src/modules/attachments/storage.service.ts` | A missing object and an unreachable bucket are told apart (F-06) |
-| `apps/api/src/modules/attachments/attachments.service.ts` | An unreachable bucket is a 503, and does not mark the attachment failed |
-| `apps/api/src/modules/browse/browse.controller.ts` | An empty uuid is refused at the edge (F-08) |
-| `apps/api/src/db/postgres-errors.ts` | New `isInsufficientPrivilege` |
-| `apps/api/src/common/filters/all-exceptions.filter.ts` | A refused privilege is a 403, not a 500 (F-09) |
-| `apps/api/src/modules/auth/session.service.ts` | `revoke` says whether it worked (F-10) |
-| `apps/api/src/modules/auth/session.controller.ts` | The logout answer carries `revoked` (F-10) |
-| `apps/api/src/modules/auth/auth.response.ts` | `LogoutResponseDto` documents `revoked` |
-| `apps/api/src/modules/tags/tag-taxonomy.service.ts` | Uses the shared `assertPatchNotEmpty` |
-| `apps/api/src/common/patch.ts` | The doc comment matched to the code |
-| `packages/shared/src/permissions.ts` | The `canDeleteArticle` comment matched to the code |
-| `apps/web/src/components/article/ArticleActions.tsx` | Publish guarded (F-15); the transition error is shown (F-14) |
-| `apps/web/src/components/article/DraftRow.tsx` | The publish error is shown; the query key routed through the registry |
-| `apps/web/src/components/article/VerificationPanel.tsx` | A refused verdict is shown |
-| `apps/web/src/components/article/CommentsPanel.tsx` | A refused comment or verdict is shown |
-| `apps/web/src/components/article/VerifyFixButtons.tsx` | The query key routed through the registry |
-| `apps/web/src/components/article/AttachmentDownload.tsx` | The failure is caught and shown |
-| `apps/web/src/components/TagEditor.tsx` | The shared `slugify` is used (F-19) |
-| `apps/web/src/components/editor/ArticleEditor.tsx` | `errorMessage` instead of the raw axios message |
-| `apps/web/src/pages/admin/UsersSection.tsx` | The refusal is shown |
-| `apps/web/src/pages/admin/TaxonomySection.tsx` | The refusal is shown; merge and promote invalidate the right keys (F-20) |
-| `apps/web/src/pages/admin/ClientTable.tsx` | The refusal is shown |
-| `apps/web/src/pages/SearchPage.tsx` | The query key routed through the registry |
-| `apps/web/src/pages/ArticlePage.tsx` | A failed load is not a missing article (F-18) |
-| `apps/web/src/pages/EditorPage.tsx` | A failed load is not a missing article (F-18) |
+| `backend/src/modules/articles/articles.service.ts` | Writes use `existing.id` (F-03); empty patches refused via the shared helper |
+| `backend/src/modules/articles/article.repository.ts` | `setStatus` leaves the publication columns alone unless a publication is supplied |
+| `backend/src/modules/analytics/analytics.repository.ts` | `mySearches` filters on the owner (F-04) |
+| `backend/src/modules/admin/client-access.repository.ts` | The manual grant records its provenance on conflict (F-05) |
+| `backend/src/modules/auth/identity.repository.ts` | The group grant keeps a manual grant manual (F-05) |
+| `backend/src/modules/attachments/object-storage.ts` | New `ObjectStorageUnavailableError` |
+| `backend/src/modules/attachments/storage.service.ts` | A missing object and an unreachable bucket are told apart (F-06) |
+| `backend/src/modules/attachments/attachments.service.ts` | An unreachable bucket is a 503, and does not mark the attachment failed |
+| `backend/src/modules/browse/browse.controller.ts` | An empty uuid is refused at the edge (F-08) |
+| `backend/src/db/postgres-errors.ts` | New `isInsufficientPrivilege` |
+| `backend/src/common/filters/all-exceptions.filter.ts` | A refused privilege is a 403, not a 500 (F-09) |
+| `backend/src/modules/auth/session.service.ts` | `revoke` says whether it worked (F-10) |
+| `backend/src/modules/auth/session.controller.ts` | The logout answer carries `revoked` (F-10) |
+| `backend/src/modules/auth/auth.response.ts` | `LogoutResponseDto` documents `revoked` |
+| `backend/src/modules/tags/tag-taxonomy.service.ts` | Uses the shared `assertPatchNotEmpty` |
+| `backend/src/common/patch.ts` | The doc comment matched to the code |
+| `backend/src/shared/permissions.ts` | The `canDeleteArticle` comment matched to the code |
+| `frontend/src/components/article/ArticleActions.tsx` | Publish guarded (F-15); the transition error is shown (F-14) |
+| `frontend/src/components/article/DraftRow.tsx` | The publish error is shown; the query key routed through the registry |
+| `frontend/src/components/article/VerificationPanel.tsx` | A refused verdict is shown |
+| `frontend/src/components/article/CommentsPanel.tsx` | A refused comment or verdict is shown |
+| `frontend/src/components/article/VerifyFixButtons.tsx` | The query key routed through the registry |
+| `frontend/src/components/article/AttachmentDownload.tsx` | The failure is caught and shown |
+| `frontend/src/components/TagEditor.tsx` | The shared `slugify` is used (F-19) |
+| `frontend/src/components/editor/ArticleEditor.tsx` | `errorMessage` instead of the raw axios message |
+| `frontend/src/pages/admin/UsersSection.tsx` | The refusal is shown |
+| `frontend/src/pages/admin/TaxonomySection.tsx` | The refusal is shown; merge and promote invalidate the right keys (F-20) |
+| `frontend/src/pages/admin/ClientTable.tsx` | The refusal is shown |
+| `frontend/src/pages/SearchPage.tsx` | The query key routed through the registry |
+| `frontend/src/pages/ArticlePage.tsx` | A failed load is not a missing article (F-18) |
+| `frontend/src/pages/EditorPage.tsx` | A failed load is not a missing article (F-18) |
 
 ### Regression tests added
 
 | Spec | Tests | Covers |
 |---|---:|---|
-| `apps/api/src/modules/articles/articles.update.spec.ts` | 8 | F-03, the empty patch |
-| `apps/api/src/db/repository-sql.spec.ts` | 5 | The publication columns, the search-history owner filter, the grant provenance |
-| `apps/api/src/modules/attachments/storage.service.spec.ts` | 5 | F-06 |
-| `apps/api/src/common/filters/all-exceptions.filter.spec.ts` | +2 | F-09 |
-| `apps/api/src/modules/browse/browse.controller.spec.ts` | +2 | F-08 |
-| `apps/api/src/modules/auth/session.service.spec.ts` | +3 | F-10 |
-| `apps/api/src/modules/auth/session.controller.spec.ts` | +4 | F-10 |
-| `apps/web/src/components/article/ArticleActions.spec.tsx` | +3 | F-14, F-15 |
-| `apps/web/src/components/TagEditor.spec.tsx` | +2 | F-19 |
+| `backend/src/modules/articles/articles.update.spec.ts` | 8 | F-03, the empty patch |
+| `backend/src/db/repository-sql.spec.ts` | 5 | The publication columns, the search-history owner filter, the grant provenance |
+| `backend/src/modules/attachments/storage.service.spec.ts` | 5 | F-06 |
+| `backend/src/common/filters/all-exceptions.filter.spec.ts` | +2 | F-09 |
+| `backend/src/modules/browse/browse.controller.spec.ts` | +2 | F-08 |
+| `backend/src/modules/auth/session.service.spec.ts` | +3 | F-10 |
+| `backend/src/modules/auth/session.controller.spec.ts` | +4 | F-10 |
+| `frontend/src/components/article/ArticleActions.spec.tsx` | +3 | F-14, F-15 |
+| `frontend/src/components/TagEditor.spec.tsx` | +2 | F-19 |
 
 ### Verification performed
 
@@ -1159,7 +1162,7 @@ and **F-21** (the shared barrel is still flat and un-split).
 | "no service imports `Kysely`" | Two services do: `search.service.ts:2,49` and `search-retention.service.ts:3,42` inject a raw `Kysely<Database>`. The layer grep passes only because they use `sql` fragments, so the grep does not test the claim it is used to support. |
 | "no `process.env` reads outside `config/`" | True of shipped runtime code. Three integration specs under `modules/search/` read `DATABASE_URL` directly. |
 | "72 `deleted_at` predicates across 20 repositories" | 60 predicates across 19 of the 21 repository files. The other two are `audit-log.repository.ts` and `article-view.repository.ts`. |
-| "no `forwardRef` anywhere in the codebase" | True of Nest DI, where it holds. React's `forwardRef` appears in four files under `apps/web/src/components/ui/`. |
+| "no `forwardRef` anywhere in the codebase" | True of Nest DI, where it holds. React's `forwardRef` appears in four files under `frontend/src/components/ui/`. |
 | "527 tests pass" | 535, once the shared package's 8 are counted. |
 | "`ArticlesService` (689 lines, 13 public methods)" | 789 lines, 14 public methods. |
 | "`permissions.ts` holds 4 unrelated concerns in 271 lines" | 273 lines. |

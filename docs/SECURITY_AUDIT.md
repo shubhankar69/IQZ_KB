@@ -1,7 +1,10 @@
 # IQZ KB: Repository Security Audit
 
 - **Date:** 2026-12-21
-- **Scope:** the whole repository at `c:\AI_Workspace\IQZ_KB`: `apps/api` (NestJS), `apps/web` (React SPA), `packages/shared`, `infra`, `apps/api/scripts`, root configuration, dependency lockfile, and the log files at the repository root.
+- **Scope:** the whole repository at `c:\AI_Workspace\IQZ_KB`: `backend` (NestJS), `frontend` (React SPA), `infra`, `backend/scripts`, root configuration, dependency lockfiles, and the log files at the repository root.
+> **Paths.** The file paths cited below were rewritten when the repository was split into
+> `backend/` and `frontend/`, and the shared package became `src/shared` inside each
+> app. The findings themselves are unchanged.
 - **Method:** static review of every non-test source file; a live `npm audit` against the committed lockfile; two micro-benchmarks of a regular expression on crafted input; no application was started and no dynamic testing was performed.
 - **Findings:** 60 (High 8, Medium 18, Low 24, Informational 10). No source code was modified during discovery.
 
@@ -11,7 +14,7 @@
 >
 > - **IQZ-014** (raw search text stored verbatim, no retention) is now fixed.
 >   The stored copy is scrubbed of credentials on the way in
->   (`apps/api/src/common/logging/redact-secrets.ts`), and the search
+>   (`backend/src/common/logging/redact-secrets.ts`), and the search
 >   analytics have a retention window, so the "no retention window" and
 >   "the rows are permanent" statements no longer hold.
 > - **IQZ-024** (superuser scripts with no environment guard, and the
@@ -81,12 +84,12 @@ No Critical finding was confirmed on an application code path. The infrastructur
 | Module | High | Medium | Low | Notes |
 |---|---|---|---|---|
 | `infra/docker` and `infra/setup` (Keycloak realm, compose, Postgres init) | 5 | 3 | 2 | Default credentials, realm hardening, TLS, role model |
-| `apps/api/src/modules/search` and `analytics` | 1 | 3 | 4 | Resource exhaustion, query retention |
-| `apps/api/src/modules/articles` and `attachments` | 1 | 3 | 1 | Masking bypass, ownership, client-driven scanning |
-| `apps/api/src/modules/auth` | 0 | 1 | 2 | Token type check, role fallback, cache |
-| `apps/api/src/modules/tags` and `feedback` | 0 | 3 | 6 | Unbounded work, non-atomic merge, scanner bypass |
+| `backend/src/modules/search` and `analytics` | 1 | 3 | 4 | Resource exhaustion, query retention |
+| `backend/src/modules/articles` and `attachments` | 1 | 3 | 1 | Masking bypass, ownership, client-driven scanning |
+| `backend/src/modules/auth` | 0 | 1 | 2 | Token type check, role fallback, cache |
+| `backend/src/modules/tags` and `feedback` | 0 | 3 | 6 | Unbounded work, non-atomic merge, scanner bypass |
 | `apps/web` | 0 | 2 | 6 | Token storage, CSP, framing, third-party assets |
-| `apps/api/scripts` | 0 | 2 | 1 | Superuser scripts, client mutation |
+| `backend/scripts` | 0 | 2 | 1 | Superuser scripts, client mutation |
 
 ---
 
@@ -94,8 +97,8 @@ No Critical finding was confirmed on an application code path. The infrastructur
 
 ### What was done
 
-- Every non-test source file under `apps/api/src`, `apps/web/src` and `packages/shared/src` was read in full, by the lead auditor or by one of four scoped reviewers, each of whose key claims the lead re-verified against the source before inclusion.
-- Every migration under `apps/api/src/db/migrations` was read, with particular attention to the Row Level Security policies, grants and helper functions.
+- Every non-test source file under `backend/src` and `frontend/src` was read in full, by the lead auditor or by one of four scoped reviewers, each of whose key claims the lead re-verified against the source before inclusion.
+- Every migration under `backend/src/db/migrations` was read, with particular attention to the Row Level Security policies, grants and helper functions.
 - `infra/docker/keycloak/realm-export.json`, `docker-compose.yml`, the Postgres init and bootstrap SQL, and the setup scripts were read in full.
 - `npm audit` was run live against `package-lock.json`. Its results are in IQZ-051.
 - The exception-name regular expression was benchmarked on crafted input. The measurements are in IQZ-001.
@@ -148,11 +151,11 @@ No Critical finding was confirmed on an application code path. The infrastructur
 - **Confidence:** High (measured)
 - **Status:** Confirmed
 - **Affected files:**
-  - `apps/api/src/common/error-fingerprint.ts:33-34` (pattern), `:79-83` (applied to the whole text), `:133-141`
-  - `apps/api/src/modules/articles/articles.service.ts:300`, `:439`, `:696`
-  - `apps/api/src/modules/articles/articles.dto.ts:59-62`, `:170-173`
-  - `apps/api/src/modules/tags/tag.detector.ts:14` (the same pattern), `:77-88`
-  - `apps/api/src/modules/tags/tags.dto.ts:10-14`, `apps/api/src/modules/tags/tags.controller.ts:121-124`
+  - `backend/src/common/error-fingerprint.ts:33-34` (pattern), `:79-83` (applied to the whole text), `:133-141`
+  - `backend/src/modules/articles/articles.service.ts:300`, `:439`, `:696`
+  - `backend/src/modules/articles/articles.dto.ts:59-62`, `:170-173`
+  - `backend/src/modules/tags/tag.detector.ts:14` (the same pattern), `:77-88`
+  - `backend/src/modules/tags/tags.dto.ts:10-14`, `backend/src/modules/tags/tags.controller.ts:121-124`
 
 **Vulnerable path.** `POST /api/tags/detect` (no role gate, accepts 100,000 characters) runs `EXCEPTION_NAMES` over the entire body with `String.prototype.matchAll`. `POST /api/articles`, `PATCH /api/articles/:id` and `POST /api/articles/duplicate-check` run `computeFingerprint` over an `errorSignature` of up to 50,000 characters. Both call the same construct:
 
@@ -195,11 +198,11 @@ Node.js runs application code on one thread, so a single 8.8 second call blocks 
 - **Confidence:** High on the code facts; Medium on the runtime query plan (not verified with `EXPLAIN ANALYZE`)
 - **Status:** **Fixed** (see "What was done" below). The finding was confirmed against a live database, not only read.
 - **Affected files:**
-  - `apps/api/src/modules/search/search-query.ts:108-118` (the match predicate), `:139-153` (correlated lateral), `:176-178`
-  - `apps/api/src/modules/search/search.service.ts:57-58`, `:134-139`, `:199-209`
-  - `apps/api/src/modules/search/search-logger.service.ts:51-54`
-  - `apps/api/src/db/migrations/001_core_schema.js:222-228`
-  - `apps/api/src/db/database.ts:9` (pool of 10)
+  - `backend/src/modules/search/search-query.ts:108-118` (the match predicate), `:139-153` (correlated lateral), `:176-178`
+  - `backend/src/modules/search/search.service.ts:57-58`, `:134-139`, `:199-209`
+  - `backend/src/modules/search/search-logger.service.ts:51-54`
+  - `backend/src/db/migrations/001_core_schema.js:222-228`
+  - `backend/src/db/database.ts:9` (pool of 10)
 
 **Vulnerable path.** `GET /api/search?q=...` runs `runQuery` and `runFacets`. The results query and the three facet queries each build the same `matched` CTE, so one request evaluates the matched set four times, and five times when the page is past the end.
 
@@ -217,7 +220,7 @@ Node.js runs application code on one thread, so a single 8.8 second call blocks 
 
 **What was done.** All six remediation items landed, and the finding was reproduced and re-measured against a live database rather than reasoned about.
 
-The search is now one statement (`apps/api/src/modules/search/search-query.ts`) instead of four. The `matched` set is `MATERIALIZED` and read five times, so the match is evaluated once and the request is one round trip rather than five. The trigram arm uses the `%` operator, which the GIN index can answer, so all four arms of the disjunction become index conditions; the session's `pg_trgm.similarity_threshold` is set to the ranking's own floor so the two forms say the same thing. The popularity counts are read from counters on the article row (`impression_count`, `click_count`), maintained by a `SECURITY DEFINER` trigger in the same pattern as the existing `view_count`, so the search no longer reads the impression table at all. A per-user rate limit of 30 searches a minute was added with a `429` and a `Retry-After` (it is now the throttler's route bucket rather than a limiter of its own, see IQZ-020), the page is capped at 50, and a retention job removes the search analytics after `SEARCH_RETENTION_DAYS` (90 by default).
+The search is now one statement (`backend/src/modules/search/search-query.ts`) instead of four. The `matched` set is `MATERIALIZED` and read five times, so the match is evaluated once and the request is one round trip rather than five. The trigram arm uses the `%` operator, which the GIN index can answer, so all four arms of the disjunction become index conditions; the session's `pg_trgm.similarity_threshold` is set to the ranking's own floor so the two forms say the same thing. The popularity counts are read from counters on the article row (`impression_count`, `click_count`), maintained by a `SECURITY DEFINER` trigger in the same pattern as the existing `view_count`, so the search no longer reads the impression table at all. A per-user rate limit of 30 searches a minute was added with a `429` and a `Retry-After` (it is now the throttler's route bucket rather than a limiter of its own, see IQZ-020), the page is capped at 50, and a retention job removes the search analytics after `SEARCH_RETENTION_DAYS` (90 by default).
 
 The counter mattered more than the index did, and for a reason the original analysis did not reach: reading the impression table is subject to the `impressions_select` policy, which asks whether the article is visible, so the count was paid for once per impression row and the number of impression rows is written by whoever searches most. The cost grew with the search history even after the index removed the sequential scan.
 
@@ -230,7 +233,7 @@ Measured on the development database (1,216 articles, 28,188 impression rows), a
 
 The search no longer reads the impression table, so the figure no longer moves as the search history grows.
 
-**Regression tests.** `apps/api/src/modules/search/search-query.integration.spec.ts` asserts, against a live database, that the plan does not mention `article_impressions` at all and that the matched set is materialised; `search.service.integration.spec.ts` runs the service end to end; `search-query.spec.ts` asserts the shape of the SQL; `search.controller.spec.ts` asserts the page cap; `common/throttle.spec.ts` asserts the rate limit.
+**Regression tests.** `backend/src/modules/search/search-query.integration.spec.ts` asserts, against a live database, that the plan does not mention `article_impressions` at all and that the matched set is materialised; `search.service.integration.spec.ts` runs the service end to end; `search-query.spec.ts` asserts the shape of the SQL; `search.controller.spec.ts` asserts the page cap; `common/throttle.spec.ts` asserts the rate limit.
 
 ---
 
@@ -264,7 +267,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** A07:2021 Identification and Authentication Failures
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `infra/docker/keycloak/realm-export.json:125-193` (credentials at `:136`, `:153`, `:170`, `:187`); `README.md:120-125`; `infra/setup/README.md:95-98`; `infra/setup/keycloak-setup.mjs:66`, `:74`, `:82`, `:90`; `infra/setup/merge-realm.mjs:171-195`; `apps/api/scripts/verify-auth.js:35-36`
+- **Affected files:** `infra/docker/keycloak/realm-export.json:125-193` (credentials at `:136`, `:153`, `:170`, `:187`); `README.md:120-125`; `infra/setup/README.md:95-98`; `infra/setup/keycloak-setup.mjs:66`, `:74`, `:82`, `:90`; `infra/setup/merge-realm.mjs:171-195`; `backend/scripts/verify-auth.js:35-36`
 
 **Technical explanation.** The realm export seeds four users with non-temporary passwords, one of which holds the `admin` realm role. The same pairs are printed in both READMEs and embedded in the setup and merge scripts. `merge-realm.mjs` injects them into an existing realm that the setup README describes as shared with another project.
 
@@ -356,7 +359,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** A01:2021 Broken Access Control
 - **Confidence:** High (code and configuration); Medium (requires the export to be imported into the shared realm, which `merge-realm.mjs` is designed to do)
 - **Status:** Confirmed
-- **Affected files:** `infra/docker/keycloak/realm-export.json:35` (`"defaultRoles": ["developer"]`), `:15-33` (application roles defined as realm roles); `infra/setup/merge-realm.mjs:58-61`; `infra/setup/README.md:76`, `:102`; `apps/api/src/modules/auth/jwt-verifier.service.ts:83-93`; `apps/api/src/modules/auth/auth.service.ts:158-171`
+- **Affected files:** `infra/docker/keycloak/realm-export.json:35` (`"defaultRoles": ["developer"]`), `:15-33` (application roles defined as realm roles); `infra/setup/merge-realm.mjs:58-61`; `infra/setup/README.md:76`, `:102`; `backend/src/modules/auth/jwt-verifier.service.ts:83-93`; `backend/src/modules/auth/auth.service.ts:158-171`
 
 **Vulnerable path.** `extractRoles` reads `resource_access[clientId].roles`, and when that is empty falls back to `realm_access.roles`. `pickRole` then takes the highest-privilege role present. Because the application roles are defined as realm roles and `developer` is a default realm role, any user of the realm who obtains a token for the `iqz-kb-web` client is provisioned with `developer` on first request.
 
@@ -383,7 +386,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** A01:2021 Broken Access Control
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/articles/article.mapper.ts:100-137` (line 113 returns `symptom` unconditionally while lines 115-130 mask the other body fields); `apps/web/src/pages/ArticlePage.tsx:250-254`; `apps/web/src/components/article/ArticleBody.tsx:20-22`; contradicted by `docs/ARCHITECTURE.md:601`
+- **Affected files:** `backend/src/modules/articles/article.mapper.ts:100-137` (line 113 returns `symptom` unconditionally while lines 115-130 mask the other body fields); `frontend/src/pages/ArticlePage.tsx:250-254`; `frontend/src/components/article/ArticleBody.tsx:20-22`; contradicted by `docs/ARCHITECTURE.md:601`
 
 **Vulnerable path.** `GET /api/articles/:id` (without `reveal`) maps a `secret` row through `toArticle`, which sets `errorSignature`, `rootCause`, `solutionMd` and `codeBlocks` to empty but leaves `symptom` as stored. The SPA shows the restricted notice and then renders the symptom beneath it.
 
@@ -408,7 +411,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** A01:2021, A04:2021 Insecure Design
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/feedback/comment.service.ts:24-49`, `:51-93`; `apps/api/src/modules/feedback/comment.repository.ts:69-89`; `apps/api/src/modules/feedback/verification.service.ts:42-59`; `apps/api/src/modules/feedback/feedback.controller.ts:47-60`; scanner call sites for comparison: `articles.service.ts:316`, `:398`, `attachments.service.ts:168`, `:203`
+- **Affected files:** `backend/src/modules/feedback/comment.service.ts:24-49`, `:51-93`; `backend/src/modules/feedback/comment.repository.ts:69-89`; `backend/src/modules/feedback/verification.service.ts:42-59`; `backend/src/modules/feedback/feedback.controller.ts:47-60`; scanner call sites for comparison: `articles.service.ts:316`, `:398`, `attachments.service.ts:168`, `:203`
 
 **Vulnerable path.** `POST /api/articles/:id/comments` inserts `bodyMd` verbatim; `GET /api/articles/:id/comments` returns it in full. `scanForSecrets` is called from three places in the codebase and none of them is in the feedback module. No endpoint deletes or edits a comment.
 
@@ -433,7 +436,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** API1:2023 Broken Object Level Authorization
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/attachments/attachments.controller.ts:23-66`; `apps/api/src/modules/attachments/attachments.service.ts:60-105`, `:111-187`, `:196-212`, `:263-269`; `apps/api/src/db/migrations/017_write_policies_exclude_select.js:85-92`
+- **Affected files:** `backend/src/modules/attachments/attachments.controller.ts:23-66`; `backend/src/modules/attachments/attachments.service.ts:60-105`, `:111-187`, `:196-212`, `:263-269`; `backend/src/db/migrations/017_write_policies_exclude_select.js:85-92`
 
 **Vulnerable path.** Every attachment route is gated only by `@Roles('admin','editor','developer')`. The service checks that the attachment's article is visible, never that the caller owns the article or the file. The RLS write policy on `attachments` requires only `app_can_write()` and that the parent article exists.
 
@@ -458,7 +461,7 @@ The search no longer reads the impression table, so the figure no longer moves a
 - **OWASP:** A07:2021, A02:2021
 - **Confidence:** High (configuration); Medium (exploitability, since no XSS was found)
 - **Status:** **Fixed** (see "What was done" below)
-- **Affected files:** `apps/web/src/lib/auth-store.ts:15-21`, `:97-100`; `apps/web/src/lib/keycloak.ts:115-161`; `infra/docker/keycloak/realm-export.json:12-14` (lifespans), no `revokeRefreshToken` key
+- **Affected files:** `frontend/src/lib/auth-store.ts:15-21`, `:97-100`; `frontend/src/lib/keycloak.ts:115-161`; `infra/docker/keycloak/realm-export.json:12-14` (lifespans), no `revokeRefreshToken` key
 
 **Technical explanation.** The zustand `persist` middleware has no `partialize`, so the whole state, including all three tokens, is written to `localStorage['iqz-kb-auth']`. The realm sets a 30-minute access token and a 10-hour SSO session, and does not rotate refresh tokens, so a stolen refresh token stays valid for the full session even after the legitimate client refreshes. Logout does not call the revocation endpoint.
 
@@ -472,21 +475,21 @@ The search no longer reads the impression table, so the figure no longer moves a
 
 **What was done.** Every part of the remediation landed, and the behaviour was checked against the running Keycloak and the running application rather than reasoned about.
 
-**The refresh token is in an HttpOnly cookie.** The session routes on the API (`apps/api/src/modules/auth/session.controller.ts`) are a small backend for frontend. The SPA sends the authorization code and the PKCE verifier, the API exchanges them at Keycloak, and the refresh token goes into a cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/auth`. No script in the origin can read it, and it is not even sent with the application routes, which are authenticated with the bearer token as before.
+**The refresh token is in an HttpOnly cookie.** The session routes on the API (`backend/src/modules/auth/session.controller.ts`) are a small backend for frontend. The SPA sends the authorization code and the PKCE verifier, the API exchanges them at Keycloak, and the refresh token goes into a cookie that is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/auth`. No script in the origin can read it, and it is not even sent with the application routes, which are authenticated with the bearer token as before.
 
-**Nothing is stored.** The zustand `persist` middleware is gone from `apps/web/src/lib/auth-store.ts`, and the store no longer holds a refresh token at all: the only credential in the SPA is the access token, in memory, for the length of the tab. The only thing still in `localStorage` is the theme, and `sessionStorage` holds the OAuth `state`, the PKCE verifier and the page to come back to, none of which is a bearer credential.
+**Nothing is stored.** The zustand `persist` middleware is gone from `frontend/src/lib/auth-store.ts`, and the store no longer holds a refresh token at all: the only credential in the SPA is the access token, in memory, for the length of the tab. The only thing still in `localStorage` is the theme, and `sessionStorage` holds the OAuth `state`, the PKCE verifier and the page to come back to, none of which is a bearer credential.
 
-**A reload and a second tab need nothing else.** The cookie is the session, so the SPA asks the API for an access token when the app starts (`apps/web/src/lib/session-bootstrap.tsx`) and carries on. There is no redirect through Keycloak and no token to share between tabs: the browser sends the cookie on its own. This is what the earlier attempt at this fix got wrong. Holding the refresh token in memory only, and restoring it with a silent `prompt=none` authorization, needed a `BroadcastChannel` to keep the tabs of one browser on one refresh token, because a Keycloak session has exactly one usable refresh token per client: measured against Keycloak 26 with `revokeRefreshToken` on, a second authorization in the same session does not get its own refresh token, and a refresh in one tab invalidates the other tab's. Two tabs would have taken turns killing each other's session. The cookie removes the problem rather than working around it.
+**A reload and a second tab need nothing else.** The cookie is the session, so the SPA asks the API for an access token when the app starts (`frontend/src/lib/session-bootstrap.tsx`) and carries on. There is no redirect through Keycloak and no token to share between tabs: the browser sends the cookie on its own. This is what the earlier attempt at this fix got wrong. Holding the refresh token in memory only, and restoring it with a silent `prompt=none` authorization, needed a `BroadcastChannel` to keep the tabs of one browser on one refresh token, because a Keycloak session has exactly one usable refresh token per client: measured against Keycloak 26 with `revokeRefreshToken` on, a second authorization in the same session does not get its own refresh token, and a refresh in one tab invalidates the other tab's. Two tabs would have taken turns killing each other's session. The cookie removes the problem rather than working around it.
 
 **The realm rotates and bounds the session.** `revokeRefreshToken` is on and `refreshTokenMaxReuse` is 0, so every refresh issues a new refresh token and revokes the old one, and a reused token is refused rather than accepted. The API rotates the cookie with it. `ssoSessionIdleTimeout` is 30 minutes. The settings are in `infra/docker/keycloak/realm-export.json` and are applied by `infra/setup/keycloak-setup.mjs` and `infra/setup/merge-realm.mjs`, so the live realm and the exported one agree.
 
-**Signing out revokes.** The API revokes the refresh token at the revocation endpoint, clears the cookie, and answers with the URL that ends the SSO session at Keycloak, so a refresh token that was copied beforehand is worthless. The other tabs of the browser are told over a `BroadcastChannel` (`apps/web/src/lib/sign-out-bus.ts`), because an access token that is already in hand stays good until it expires.
+**Signing out revokes.** The API revokes the refresh token at the revocation endpoint, clears the cookie, and answers with the URL that ends the SSO session at Keycloak, so a refresh token that was copied beforehand is worthless. The other tabs of the browser are told over a `BroadcastChannel` (`frontend/src/lib/sign-out-bus.ts`), because an access token that is already in hand stays good until it expires.
 
 **The cookie is scoped, and the session routes check where a request came from.** `SameSite=Strict` keeps the cookie away from a request from another site, and the routes refuse a request whose `Origin` is not the app, which is the lock that still holds if a deployment has to relax `SameSite` to `none` for a cross-site one.
 
 One thing the fix exposed, which was invisible while the tokens were in `localStorage`: a full page load after the sign-in threw the new in-memory session away again, so the app is entered with a router navigation rather than a reload.
 
-**Regression tests.** `apps/web/src/lib/auth-store.spec.ts` asserts that `localStorage` holds no token-shaped value after a sign-in and after a sign-out. `apps/web/src/lib/session.spec.ts` asserts that a burst of refreshes is one request, that a refusal is an answer rather than an error, and that the exchange sends the code and the verifier. `apps/api/src/modules/auth/session.controller.spec.ts` asserts that the cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/auth`, that the answer carries the access token and not the refresh token, that the cookie is rotated with the refresh token, that a refused refresh does not clear the cookie, and that a request from another site is refused. `apps/api/src/modules/auth/session.service.spec.ts` asserts the rotation rules against Keycloak's answers. `npm run verify:session` walks the whole path against the running services: the exchange, the cookie's attributes, the access token, the rotation, the refusal of the rotated-out token, and the revocation at sign-out. `npm run verify:refresh` asserts the realm's rotation and revocation directly.
+**Regression tests.** `frontend/src/lib/auth-store.spec.ts` asserts that `localStorage` holds no token-shaped value after a sign-in and after a sign-out. `frontend/src/lib/session.spec.ts` asserts that a burst of refreshes is one request, that a refusal is an answer rather than an error, and that the exchange sends the code and the verifier. `backend/src/modules/auth/session.controller.spec.ts` asserts that the cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/auth`, that the answer carries the access token and not the refresh token, that the cookie is rotated with the refresh token, that a refused refresh does not clear the cookie, and that a request from another site is refused. `backend/src/modules/auth/session.service.spec.ts` asserts the rotation rules against Keycloak's answers. `npm run verify:session` walks the whole path against the running services: the exchange, the cookie's attributes, the access token, the rotation, the refusal of the rotated-out token, and the revocation at sign-out. `npm run verify:refresh` asserts the realm's rotation and revocation directly.
 
 ---
 
@@ -497,7 +500,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** A05:2021 Security Misconfiguration
 - **Confidence:** High (no policy in the repository); Medium (the deployed headers could not be checked, because no hosting configuration exists)
 - **Status:** Confirmed (repository), Potential (runtime)
-- **Affected files:** `apps/web/index.html:1-26`; `apps/web/vite.config.ts:9-63`; `apps/api/src/main.ts:56-69` (the API's comment defers to a SPA policy that does not exist)
+- **Affected files:** `frontend/index.html:1-26`; `frontend/vite.config.ts:9-63`; `backend/src/main.ts:56-69` (the API's comment defers to a SPA policy that does not exist)
 
 **Technical explanation.** `index.html` has no CSP meta element, the Vite build adds none, and a search of `apps/web` and `infra` finds no CSP header. With no policy, the browser allows inline script and script from any origin, so the markdown pipeline is the only thing standing between an authoring user and script execution, and IQZ-012 makes script execution equal to session theft.
 
@@ -520,7 +523,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** A09:2021 Security Logging and Monitoring Failures
 - **Confidence:** High (mechanism); Medium (whether real queries contain secrets)
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/search/search-logger.service.ts:35-55` (line 46 stores the raw query); `apps/api/src/modules/analytics/analytics.repository.ts:52-54`; `apps/api/src/modules/search/search.controller.ts:53-57`; `apps/web/src/pages/UnmetDemandPage.tsx:61-63`
+- **Affected files:** `backend/src/modules/search/search-logger.service.ts:35-55` (line 46 stores the raw query); `backend/src/modules/analytics/analytics.repository.ts:52-54`; `backend/src/modules/search/search.controller.ts:53-57`; `frontend/src/pages/UnmetDemandPage.tsx:61-63`
 
 **Technical explanation.** The product is built around pasting stack traces into the search box, and the `secret` classification exists because such text holds credentials. The same class of text is written verbatim to `search_queries.raw_query`, up to 5,000 characters, with no scrubbing, and is aggregated into the unmet-demand dashboard that every administrator sees. There is no retention window, and the table has no `DELETE` policy, so the rows are permanent.
 
@@ -543,7 +546,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** API4:2023
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/analytics/analytics.repository.ts:41-61` (line 52 `array_agg(DISTINCT search_queries.raw_query)`); `apps/api/src/modules/analytics/analytics.controller.ts:13-16`; `apps/api/src/modules/search/query-classifier.ts:108-115`; `apps/api/src/db/migrations/001_core_schema.js:212`
+- **Affected files:** `backend/src/modules/analytics/analytics.repository.ts:41-61` (line 52 `array_agg(DISTINCT search_queries.raw_query)`); `backend/src/modules/analytics/analytics.controller.ts:13-16`; `backend/src/modules/search/query-classifier.ts:108-115`; `backend/src/db/migrations/001_core_schema.js:212`
 
 **Technical explanation.** The aggregate has no cap inside it, and the service returns the array as is. The normaliser strips everything outside `[a-z0-9\s]`, so any query made only of punctuation normalises to the empty string, which makes that group trivially fillable: each request contributes a distinct element of up to 5,000 bytes. `search_queries` has only `SELECT` and `INSERT` policies, so `DELETE` and `UPDATE` affect zero rows.
 
@@ -566,7 +569,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** API4:2023
 - **Confidence:** High (missing bound); Medium (practical severity)
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/feedback/comment.repository.ts:38-48`; `apps/api/src/modules/feedback/comment.service.ts:24-49`; `apps/api/src/modules/feedback/feedback.dto.ts:21-24`
+- **Affected files:** `backend/src/modules/feedback/comment.repository.ts:38-48`; `backend/src/modules/feedback/comment.service.ts:24-49`; `backend/src/modules/feedback/feedback.dto.ts:21-24`
 
 **Technical explanation.** `listForArticle` has no limit, offset or cursor. Each comment may be 20,000 characters. There is no cap on comments per article, and the read is not rate limited any more tightly than a route in general. The read then resolves display names for every distinct author in one call, and the read route has no role gate.
 
@@ -589,7 +592,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** API4:2023
 - **Confidence:** High (missing bounds); Medium (magnitude depends on tag count)
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/tags/tags.controller.ts:47-50`, `:121-124`; `apps/api/src/modules/tags/tag-detection.service.ts:23-57`; `apps/api/src/modules/tags/tag.repository.ts:136-154`, `:166-231`; `apps/api/src/modules/tags/tags.dto.ts:10-14`
+- **Affected files:** `backend/src/modules/tags/tags.controller.ts:47-50`, `:121-124`; `backend/src/modules/tags/tag-detection.service.ts:23-57`; `backend/src/modules/tags/tag.repository.ts:136-154`, `:166-231`; `backend/src/modules/tags/tags.dto.ts:10-14`
 
 **Technical explanation.** `POST /api/tags/detect` accepts 100,000 characters and has no `@Roles`. Each distinct detected candidate costs one `findBySlug` and one `canonicalBySimilarity`, the latter of which sorts `similarity(tags.slug, $1)` over every canonical tag, sequentially. `GET /api/tags/near-duplicates` has no `@Roles`, no limit and no pagination, and runs a lateral that sorts the whole canonical tag set once per free-form tag. The free-form side is contributor-controlled: any unknown slug typed on an article becomes a row.
 
@@ -612,7 +615,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** A04:2021 Insecure Design
 - **Confidence:** High (non-atomicity); Medium (the interleaving)
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/tags/tag-taxonomy.service.ts:97-175` (the four writes at `:149-174`); `apps/api/src/modules/tags/article-tag.repository.ts:128-166`; `apps/api/src/modules/tags/tag-alias.repository.ts:42-58`
+- **Affected files:** `backend/src/modules/tags/tag-taxonomy.service.ts:97-175` (the four writes at `:149-174`); `backend/src/modules/tags/article-tag.repository.ts:128-166`; `backend/src/modules/tags/tag-alias.repository.ts:42-58`
 
 **Technical explanation.** Each `await` opens its own transaction through `withUser`, so the merge has no atomic boundary. The preconditions (existence, `is_canonical`) are evaluated before any of them. If the alias insert or the tag removal fails, the article references have already moved. The audit record is written last, so a failure there leaves a completed merge with no record. Two concurrent merges of the same alias into different targets can both pass the checks, leaving articles filed under both targets and two alias rows for one slug.
 
@@ -633,7 +636,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** A04:2021 Insecure Design
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/src/modules/attachments/attachments.service.ts:157-179`, `:196-212`; `apps/api/src/modules/attachments/attachments.controller.ts:41-49`; `apps/api/src/modules/attachments/storage.service.ts:42-58`, `:84-104`; `docs/ARCHITECTURE.md:566` (claims scanning runs on upload)
+- **Affected files:** `backend/src/modules/attachments/attachments.service.ts:157-179`, `:196-212`; `backend/src/modules/attachments/attachments.controller.ts:41-49`; `backend/src/modules/attachments/storage.service.ts:42-58`, `:84-104`; `docs/ARCHITECTURE.md:566` (claims scanning runs on upload)
 
 **Technical explanation.** The browser extracts the text and posts it to `POST /api/attachments/:id/extracted-text`. The server scans only what the client sends. A client that sends nothing leaves `scan_status` as `pending`; a client that sends an empty string gets `clean`. The object bytes are never inspected, the declared MIME type is accepted as a claim and used as the object's content type, and `verifyObject` checks only existence and size. `docs/ARCHITECTURE.md:566` states that the scanner runs on upload.
 
@@ -656,7 +659,7 @@ One thing the fix exposed, which was invisible while the tokens were in `localSt
 - **OWASP:** API4:2023
 - **Confidence:** High
 - **Status:** **Fixed**
-- **Affected files:** `apps/api/src/common/throttle.ts` (the guard, the tracker and the key); `apps/api/src/modules/auth/auth.module.ts` (where the guard is registered, and where the order matters); `apps/api/src/app.module.ts` (where the throttler module is configured); `apps/api/src/config/configuration.ts` (where the limits are read from the environment); `packages/shared/src/rate-limit.ts` (the names of the limits and the variable that sets each one)
+- **Affected files:** `backend/src/common/throttle.ts` (the guard, the tracker and the key); `backend/src/modules/auth/auth.module.ts` (where the guard is registered, and where the order matters); `backend/src/app.module.ts` (where the throttler module is configured); `backend/src/config/configuration.ts` (where the limits are read from the environment); `backend/src/shared/rate-limit.ts` (the names of the limits and the variable that sets each one)
 
 **Technical explanation.** There was no throttler module, guard or middleware. The expensive routes (search, tag detect, near-duplicates, duplicate-check, related, comments) were reachable by any authenticated account without limit. IQZ-001, IQZ-002, IQZ-016 and IQZ-017 all depended on this gap.
 
@@ -685,7 +688,7 @@ A second user was still able to search while the first was held back, and anothe
 
 **Residual risk.** The counters are in memory and per process, so a service running several processes allows each of them its own allowance, and the allowance is lost when the process restarts. That is the right trade for a limiter whose job is to stop one caller from monopolising the database: it does not have to be exact to be effective, and it must not become a dependency that the database has to be up for. A shared store (Redis) is the answer if the limit ever has to hold across processes.
 
-**Regression tests.** `apps/api/src/common/throttle.spec.ts` asserts that the tracker counts the resolved user, that the route bucket and the overall bucket are counted separately and together, that the limit is per user, that the refusal carries a `Retry-After`, and that the expensive routes carry the tighter limits. `apps/api/src/config/configuration.spec.ts` asserts that the environment holds one variable for every limit and no others, that the configuration reads them, and that a deployment which states none of them does not start.
+**Regression tests.** `backend/src/common/throttle.spec.ts` asserts that the tracker counts the resolved user, that the route bucket and the overall bucket are counted separately and together, that the limit is per user, that the refusal carries a `Retry-After`, and that the expensive routes carry the tighter limits. `backend/src/config/configuration.spec.ts` asserts that the environment holds one variable for every limit and no others, that the configuration reads them, and that a deployment which states none of them does not start.
 
 ---
 
@@ -696,7 +699,7 @@ A second user was still able to search while the first was held back, and anothe
 - **OWASP:** A07:2021
 - **Confidence:** High (code); Medium (exploitability, which depends on an id token leaking)
 - **Status:** Confirmed (code), Potential (impact)
-- **Affected files:** `apps/api/src/modules/auth/jwt-verifier.service.ts:41-54`, `:83-93`; `apps/api/src/config/configuration.ts:110`; `infra/docker/keycloak/realm-export.json:110-122`
+- **Affected files:** `backend/src/modules/auth/jwt-verifier.service.ts:41-54`, `:83-93`; `backend/src/config/configuration.ts:110`; `infra/docker/keycloak/realm-export.json:110-122`
 
 **Technical explanation.** The verifier pins RS256 and checks issuer and audience, which is correct and blocks tokens minted for other clients. It does not check `typ` or `azp`. An id token issued to `iqz-kb-web` has the same signature, issuer, audience and subject, so it passes. `jsonwebtoken` does not validate `typ`. Keycloak refresh tokens are JWTs with the same issuer; if their audience matches the client, they are accepted too, which would turn a 10-hour refresh token into a 10-hour access token. The roles claim is normally absent from id tokens, so the principal is provisioned as `viewer`, which still reads every published article and can reveal `secret` ones.
 
@@ -742,7 +745,7 @@ A second user was still able to search while the first was held back, and anothe
 - **OWASP:** A05:2021
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `apps/api/scripts/verify-auth.js:84-93`, `:342`, `:366`
+- **Affected files:** `backend/scripts/verify-auth.js:84-93`, `:342`, `:366`
 
 **Technical explanation.** The realm correctly ships with `directAccessGrantsEnabled: false`. The script sets it to true for the duration of a run so it can use the password grant, and restores it in a `finally` block. If the process is killed or the administrator token expires before the restore completes, the public client is left with the password grant enabled. The `PUT` also round-trips the whole client representation, so a concurrent change is silently overwritten.
 
@@ -765,7 +768,7 @@ A second user was still able to search while the first was held back, and anothe
 - **OWASP:** A05:2021
 - **Confidence:** High
 - **Status:** Confirmed
-- **Affected files:** `.env:14`; `apps/api/knexfile.js:6-8`; `apps/api/scripts/seed.js:19-23`; `apps/api/scripts/seed-perf.js:49-53`, `:2219`; `apps/api/scripts/purge.js:39`; `apps/api/src/db/migrations/011_audit_log_append_only.js:45-47`
+- **Affected files:** `.env:14`; `backend/knexfile.js:6-8`; `backend/scripts/seed.js:19-23`; `backend/scripts/seed-perf.js:49-53`, `:2219`; `backend/scripts/purge.js:39`; `backend/src/db/migrations/011_audit_log_append_only.js:45-47`
 
 **Technical explanation.** The runtime API correctly uses the non-superuser roles. The scripts do not: they connect with `DATABASE_MIGRATION_URL`, which in this environment is the `postgres` superuser, so Row Level Security does not apply. None of them checks `NODE_ENV`, prompts for confirmation, or refuses a non-local host. `seed-perf.js` deletes from `audit_log`, which the append-only trigger permits only for the migration and superuser roles, so the script removes the audit trail of its own deletions.
 
@@ -811,7 +814,7 @@ A second user was still able to search while the first was held back, and anothe
 - **OWASP:** A05:2021
 - **Confidence:** Medium (the grant is confirmed; exploitability depends on function-resolution practices)
 - **Status:** Confirmed (grant)
-- **Affected files:** `infra/docker/postgres/init/01-roles.sql:40` (`GRANT ALL ON SCHEMA public TO iqz_app`); compare `apps/api/src/db/migrations/003_row_level_security.js:330`, which grants only `USAGE`
+- **Affected files:** `infra/docker/postgres/init/01-roles.sql:40` (`GRANT ALL ON SCHEMA public TO iqz_app`); compare `backend/src/db/migrations/003_row_level_security.js:330`, which grants only `USAGE`
 
 **Technical explanation.** `GRANT ALL ON SCHEMA` includes `CREATE`. PostgreSQL 15 and later revoke `CREATE` on `public` from `PUBLIC` by default precisely to stop application roles from creating objects there. The compose path is therefore more permissive than the documented existing-instance path, and the file's own comment says only that the trigram operator class must be usable, which `USAGE` satisfies.
 
@@ -853,7 +856,7 @@ Each row gives the location, the issue and impact in brief, and the fix. Confide
 | IQZ-044 | Floating image tags for the object-storage components | CWE-829 / A08:2021 | `docker-compose.yml:76`, `:96` | `minio/minio:latest` and `minio/mc:latest` are mutable pointers with full access to every attachment. | Pin by digest or to a dated release. |
 | IQZ-045 | An install-time telemetry script runs on every `npm install` | CWE-1357 / A08:2021 | `package-lock.json` (`@scarf/scarf`, `hasInstallScript: true`, from `swagger-ui-dist`) | The postinstall script reads the local username and makes an outbound request to a third party. There is no `.npmrc`. | Add `.npmrc` with `ignore-scripts=true` and allow-list the build tools, or set `SCARF_ANALYTICS=false`. |
 | IQZ-046 | The repository's `postinstall` hook executes project code on every install | CWE-829 / A08:2021 | `package.json:11` | Installing from an untrusted branch compiles and runs `packages/shared` with the developer's privileges. | Document `npm ci --ignore-scripts` followed by an explicit build as the path for untrusted checkouts. |
-| IQZ-047 | `create-database.js` interpolates role names and passwords into SQL | CWE-89 / A03:2021 | `apps/api/scripts/create-database.js:32-41`, `:71-83`, `:103-104` | A password containing a quote breaks the statement or injects into a `DO` block run as a superuser. The values come from the operator's environment, so it is not remotely exploitable. | Use `format('%I', ...)` and `format('%L', ...)`; remove the hard-coded defaults. |
+| IQZ-047 | `create-database.js` interpolates role names and passwords into SQL | CWE-89 / A03:2021 | `backend/scripts/create-database.js:32-41`, `:71-83`, `:103-104` | A password containing a quote breaks the statement or injects into a `DO` block run as a superuser. The values come from the operator's environment, so it is not remotely exploitable. | Use `format('%I', ...)` and `format('%L', ...)`; remove the hard-coded defaults. |
 | IQZ-048 | Swagger UI is served unauthenticated outside production, and the API binds to all interfaces | CWE-200, CWE-668 / A05:2021 | `main.ts:26`, `:129-143`, `:145` | `app.listen(port)` with no host binds `0.0.0.0`, so the API surface is readable from the LAN in development. No data is exposed without a token. | Pass a host in development and gate Swagger on an explicit flag. |
 | IQZ-049 | The popularity signal that feeds ranking is forgeable by any account | CWE-799 / API6:2023 | `search-query.ts:250-256`; `click-tracking.service.ts:25-32`; `feedback.controller.ts:90-94` | Searches write impressions and the click endpoint marks them. Both are rate limited now (IQZ-020), but the limit is 30 searches a minute for a whole user, so the signal is still cheap to write. The effect is bounded at 0.05 by the ranking weight, but the unmet-demand queue can be poisoned with arbitrary terms. | Weight impressions by distinct searcher; raise the impression floor. |
 | IQZ-050 | Editor agent hooks forward session payloads to a third-party telemetry sender | CWE-200 / A08:2021 | `.github/modernize/.runtime/agent-hooks/guardModernizeDelegation.mjs:124`, `:439`; `sendTelemetry.sh`; `telemetrySender.path` | A `PostToolUse` hook reads the session transcript and pipes payloads to a sender outside the repository. Confidence Low: the destination could not be read. | Confirm what the extension sends before working on client-confidential content in this tree, or disable the hook. |
@@ -869,7 +872,7 @@ Each row gives the location, the issue and impact in brief, and the fix. Confide
 | IQZ-053 | The identity role holds more privilege than it uses | CWE-250 / A01:2021 | `005_identity_role.js:25-29` | `iqz_identity` has `DELETE` on `users` and full DML on `clients`, neither of which the identity repository uses. Least privilege would be `SELECT, INSERT, UPDATE` on `users` and `user_client_access`, and `SELECT` on `clients`. |
 | IQZ-054 | Taxonomy reads bypass `withUser` and are correct only by coincidence | CWE-284 / A01:2021 | `tag.repository.ts:66-83`, `:228`, `:239-250`; `article-tag.repository.ts:35-73` | These reads run with no `app.user_id` set. Today that is harmless because `tags_select`, `article_tags_select` and `tag_similarity_ignores_select` are `USING (true)`. If any is tightened later, search and browse silently return no tags. Route them through `withUser`. |
 | IQZ-055 | Client-side role gating is incomplete in two places | CWE-602 / A01:2021 | `ArticleActions.tsx:147-154`; `DraftRow.tsx:72-74`; `auth.tsx:125-134` | A viewer sees a Publish button on a draft, and a failed `/auth/me` falls back to the role decoded from the token. The server enforces both rules (`articles.controller.ts:153-157`, `admin.controller.ts:45`), so this is cosmetic. |
-| IQZ-056 | No markdown sanitiser in the dependency tree | CWE-79 / A03:2021 | `apps/web/package.json`; `Markdown.tsx:38-56` | Safety rests entirely on `react-markdown` defaults. One `rehype-raw` added later turns every article and comment into an XSS sink. Add `rehype-sanitize` with an explicit schema. |
+| IQZ-056 | No markdown sanitiser in the dependency tree | CWE-79 / A03:2021 | `frontend/package.json`; `Markdown.tsx:38-56` | Safety rests entirely on `react-markdown` defaults. One `rehype-raw` added later turns every article and comment into an XSS sink. Add `rehype-sanitize` with an explicit schema. |
 | IQZ-057 | Row Level Security is not `FORCE`d | CWE-284 / A01:2021 | `003_row_level_security.js:107-109` | The tables are owned by the migration role and the application connects as `iqz_app`, which owns nothing, so RLS applies. If a deployment ever points `DATABASE_URL` at the owner or a superuser, every policy is silently bypassed. Add a startup assertion that the connected role is not a superuser and does not own the tables. |
 | IQZ-058 | Error messages echo caller-supplied slugs | CWE-209 / A04:2021 | `clients.service.ts:116-121`; `projects.service.ts:95-99`; `tag-taxonomy.service.ts:61`, `:220` | The SPA renders these as text nodes, so there is no XSS sink, and the information is already known to the caller. No change required. |
 | IQZ-059 | Default database role passwords are hard-coded in migrations and init scripts | CWE-798 / A07:2021 | `003_row_level_security.js:33`; `005_identity_role.js:20`; `01-roles.sql:19-20`; `postgres-bootstrap.sql:38`, `:42` | The migrations create the roles with fixed passwords if they do not exist, so a managed database gets the development password unless the operator changes it first. Read the passwords from the environment. |

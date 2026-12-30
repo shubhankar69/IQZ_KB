@@ -504,7 +504,7 @@ LIMIT 20 OFFSET $4;
 
 **The excerpt is text, and it is sent as text.** `ts_headline` marks the words that matched with a pair of markers. Those markers are private-use characters rather than `<mark>` tags, and they are stripped out of the source text before the search runs, so an author cannot write one. The API splits the headline on them and returns **segments**: pieces of text and a flag saying which pieces matched. The client renders the pieces as text nodes.
 
-The reason is that an excerpt is an author's own words, shown in somebody else's browser. An article body is attacker-controlled by any signed-in developer, and the excerpt is taken from that body, so an excerpt that is treated as markup is a script running with the reader's session. There is no markup anywhere in the path now, so there is nothing for an author to escape from. See `apps/api/src/modules/search/excerpt.ts`.
+The reason is that an excerpt is an author's own words, shown in somebody else's browser. An article body is attacker-controlled by any signed-in developer, and the excerpt is taken from that body, so an excerpt that is treated as markup is a script running with the reader's session. There is no markup anywhere in the path now, so there is nothing for an author to escape from. See `backend/src/modules/search/excerpt.ts`.
 
 ### 5.6 Search UX
 
@@ -819,7 +819,7 @@ and cannot leak one (IQZ-012).
 
 A reload, and a second tab, need nothing else: the cookie is the
 session, so the SPA asks the API for an access token at the start of the
-app (`apps/web/src/lib/session-bootstrap.tsx`) and carries on.
+app (`frontend/src/lib/session-bootstrap.tsx`) and carries on.
 
 **The cookie is scoped.** `SameSite=Strict` keeps it away from a request
 from another site, and the session routes check the `Origin` header as
@@ -834,7 +834,7 @@ stops working at the first refresh. The API rotates the cookie with it.
 Signing out revokes the refresh token at the revocation endpoint as well,
 and ends the SSO session at Keycloak. The other tabs of the browser are
 told about it over a `BroadcastChannel`
-(`apps/web/src/lib/sign-out-bus.ts`), because an access token that is
+(`frontend/src/lib/sign-out-bus.ts`), because an access token that is
 already in hand stays good until it expires.
 
 **Token validation on the API side** goes beyond signature and expiry:
@@ -1172,19 +1172,27 @@ Everything in the system is one of these, and the layers may only depend
 downwards.
 
 ```
-packages/shared   types, vocabularies, permissions, ranking constants
-       ▲            ▲
-       │            │
-apps/api         apps/web
+backend/src/shared   frontend/src/shared
+ types, vocabularies, permissions, ranking constants
+       ▲                    ▲
+       │                    │
+   backend              frontend
 ```
 
-**`packages/shared` is the vocabulary.** A closed set of values (roles,
+**`src/shared` is the vocabulary.** A closed set of values (roles,
 classifications, statuses, tag kinds, audit actions) is declared once
 here, along with the functions that interpret them (`canCurate`,
 `defaultClassification`, `roleAtLeast`, `slugify`, `plural`). Neither app
 declares its own copy of a value the other app also knows about. When the
 API and the SPA disagree about what `client_internal` is called, one of
 them is wrong and the user sees it.
+
+Each app holds its own copy of that vocabulary, in its own `src/shared`.
+There is no package that both depend on: the two apps are separate
+applications with separate manifests, separate lockfiles and separate
+environments, and the copy inside each of them is part of that app's
+source. The two copies are therefore changed together, in one commit,
+and the tests on both sides are what notice a drift.
 
 This is the single most load-bearing DRY rule in the system. The
 permission helpers in particular are shared on purpose: the API enforces
@@ -1432,7 +1440,7 @@ Rules that are not absolute, and the reason for each:
 
 The principles are only worth stating if they are checkable.
 
-- **Typecheck.** `npm run typecheck` runs in every workspace. A layer
+- **Typecheck.** `npm run typecheck` runs in each app. A layer
   boundary that has been crossed wrongly usually shows up here: a
   controller that reaches for a repository, a component that imports a
   query client directly.
@@ -1441,7 +1449,7 @@ The principles are only worth stating if they are checkable.
 
   ```
   grep -rn 'selectFrom\|insertInto\|updateTable\|deleteFrom' \
-    apps/api/src/modules --include='*.service.ts'
+    backend/src/modules --include='*.service.ts'
   ```
 
   It returns nothing. No service writes SQL.
@@ -1449,7 +1457,7 @@ The principles are only worth stating if they are checkable.
   checkable too, so it is checked:
 
   ```
-  grep -rn 'dangerouslySetInnerHTML' apps/web/src
+  grep -rn 'dangerouslySetInnerHTML' frontend/src
   ```
 
   It returns nothing. An article body is written by one developer and

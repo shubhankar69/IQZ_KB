@@ -4,8 +4,12 @@ name: CI
 #
 # The repository had none, which meant that nothing noticed a broken
 # build, a failing test, or a dependency that had gone bad. The audit
-# trail is only as good as the code that writes it, so the code has to
-# be checked on every change.
+# trail is only as good as the code that writes it, so the code has to be
+# checked on every change.
+#
+# The backend and the frontend are separate applications with separate
+# manifests and separate lockfiles, so each is installed and checked on
+# its own. There is no workspace at the root.
 
 on:
   push:
@@ -43,15 +47,25 @@ jobs:
         with:
           node-version: '20'
           cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
 
-      - name: Install
+      - name: Install the backend
         run: npm ci
+        working-directory: backend
 
-      - name: Build the shared package
-        run: npm run build --workspace @iqz-kb/shared
+      - name: Install the frontend
+        run: npm ci
+        working-directory: frontend
 
-      - name: Typecheck
-        run: npm run typecheck --workspaces --if-present
+      - name: Typecheck the backend
+        run: npm run typecheck
+        working-directory: backend
+
+      - name: Typecheck the frontend
+        run: npm run typecheck
+        working-directory: frontend
 
       # The layer greps.
       #
@@ -66,11 +80,11 @@ jobs:
       # their own.
       - name: Check the layers
         run: |
-          if grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' apps/api/src/modules --include='*.service.ts'; then
+          if grep -rn 'selectFrom|insertInto|updateTable|deleteFrom' backend/src/modules --include='*.service.ts'; then
             echo "::error::A service builds a query. The rows belong to a repository."
             exit 1
           fi
-          if grep -rn 'process\.env' apps/api/src --include='*.ts' | grep -v '/config/' | grep -v '\.spec\.ts'; then
+          if grep -rn 'process\.env' backend/src --include='*.ts' | grep -v '/config/' | grep -v '\.spec\.ts'; then
             echo "::error::A module outside config/ reads the environment directly."
             exit 1
           fi
@@ -97,6 +111,7 @@ jobs:
           SQL
 
       - name: Migrate
+        working-directory: backend
         env:
           DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
           DATABASE_MIGRATION_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
@@ -127,6 +142,7 @@ jobs:
       # The integration tests read the seeded articles and the seeded
       # user, so the seed runs before them.
       - name: Seed
+        working-directory: backend
         env:
           DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
           DATABASE_MIGRATION_URL: postgres://iqz_admin:iqz_admin_dev@localhost:5432/iqz_kb
@@ -150,11 +166,13 @@ jobs:
       # The snapshot is what the migrations produced when it was written.
       # Editing a migration changes what they produce, and this fails.
       - name: Check the schema against the snapshot
+        working-directory: backend
         env:
           DATABASE_URL: postgres://iqz_app:iqz_app_dev@localhost:5432/iqz_kb
-        run: npm run check:schema --workspace @iqz-kb/api
+        run: npm run check:schema
 
-      - name: Test
+      - name: Test the backend
+        working-directory: backend
         # The configuration is read by the integration specs, so the whole
         # of it is here and not only the database URLs.
         env:
@@ -183,13 +201,27 @@ jobs:
           RATE_LIMIT_ADMIN_WRITE: '10'
           RATE_LIMIT_HEALTH: '600'
           RATE_LIMIT_AUTHENTICATION_FAILURE: '20'
-        run: npm run test --workspaces --if-present
+        run: npm test
 
-      - name: Build
-        run: npm run build --workspace @iqz-kb/api
+      - name: Test the frontend
+        working-directory: frontend
+        run: npm test
+
+      - name: Build the backend
+        working-directory: backend
+        run: npm run build
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: npm run build
 
       # The audit gate is on the production dependencies only. The
       # development tooling has advisories that are not reachable from a
       # request, and a gate that cannot pass is a gate nobody reads.
-      - name: Audit the production dependencies
+      - name: Audit the backend production dependencies
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Audit the frontend production dependencies
+        working-directory: frontend
         run: npm audit --omit=dev --audit-level=high

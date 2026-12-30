@@ -48,19 +48,23 @@ There are two ways to run it. Pick one.
 **A: Self-contained.** Docker provides PostgreSQL, Keycloak and MinIO.
 
 ```bash
-# 1. Environment
-cp .env.example .env
+# 1. Environment. The two apps have their own files and their own manifests.
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 
-# 2. Install dependencies
-npm install
+# 2. Install dependencies, one app at a time
+cd backend && npm install && cd ..
+cd frontend && npm install && cd ..
 
-# 3. Start the local stack
-npm run infra:up
+# 3. Start the local stack (from backend/, which owns the compose file)
+cd backend && npm run infra:up && cd ..
 
 # 4. Wait for Keycloak to finish importing the realm (first boot takes ~60s),
 #    then run the migrations and seed data
+cd backend
 npm run db:migrate
 npm run db:seed
+cd ..
 ```
 
 **B: Existing PostgreSQL and Keycloak.** If they are already running on this
@@ -71,16 +75,20 @@ and the `.env` values to use.
 In short, for setup B:
 
 ```bash
-npm install
-npm run setup          # db:create + db:migrate + db:seed
+cd backend && npm install && cd ..
+cd frontend && npm install && cd ..
+
+cd backend
+npm run db:create
+npm run db:migrate
+npm run db:seed
 
 # Configure the realm: creates the client, scopes, roles, groups, users.
 # These are the master realm's administrator, which is what the script signs
 # in with; they are read from `.env` when it is already set there.
 KEYCLOAK_ADMIN_USERNAME=… KEYCLOAK_ADMIN_PASSWORD=… \
-KEYCLOAK_REALM=dev-realm node infra/setup/keycloak-setup.mjs
-
-npm run dev
+KEYCLOAK_REALM=dev-realm node ../infra/setup/keycloak-setup.mjs
+cd ..
 ```
 
 `db:create` connects as a superuser: it defaults to
@@ -88,7 +96,8 @@ npm run dev
 `DB_ADMIN_URL` if your superuser differs:
 
 ```bash
-DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run setup
+cd backend
+DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:create
 ```
 
 > **Do not point the application at the `postgres` role.** It is a superuser,
@@ -98,17 +107,11 @@ DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run setup
 
 ### Run the app
 
-Two terminals:
+Two terminals, one for each app:
 
 ```bash
-npm run dev:api     # NestJS on http://localhost:3000
-npm run dev:web     # Vite on http://localhost:5173
-```
-
-Or both at once:
-
-```bash
-npm run dev
+cd backend && npm run dev     # NestJS on http://localhost:3000
+cd frontend && npm run dev    # Vite on http://localhost:5173
 ```
 
 Open **http://localhost:5173**.
@@ -287,11 +290,15 @@ against a production realm.
 ### Tests
 
 ```bash
+# In backend/:
 npm test                # unit tests: fingerprinting, query classification, code blocks, secret scanning
 npm run verify:search   # search + RLS against the seeded data
 npm run verify:auth     # end-to-end: sign in for real, then exercise the API with a bearer token
 npm run verify:views    # a view is a reader arriving: fetches and button presses do not count
 npm run verify:related  # the list under an article: the order, the reasons, the limits
+
+# In frontend/:
+npm test                # component and hook tests
 ```
 
 `verify:search` connects as the application role, sets `app.user_id` exactly
@@ -346,7 +353,7 @@ to [docs/openapi.json](docs/openapi.json), and
 authentication, the conventions, and every route.
 
 ```
-npm run openapi            # write docs/openapi.json
+npm run openapi            # write docs/openapi.json (from backend/)
 npm run validate:openapi   # check it for gaps and dangling references
 npm run verify:openapi     # open the Swagger page in a browser and check it
 ```
@@ -359,8 +366,8 @@ record per security event: a sign-in, a sign-out, a refusal, a
 rate-limited request, a read of the audit log.
 
 ```bash
-LOG_PRETTY=false npm run dev:api   # JSON, for a collector
-LOG_LEVEL=warn npm run dev:api      # quieter
+LOG_PRETTY=false npm run dev   # JSON, for a collector (from backend/)
+LOG_LEVEL=warn npm run dev      # quieter
 ```
 
 The two things worth knowing: the level defaults to `info` in production
@@ -371,7 +378,7 @@ address, a query string or a SQL statement. See
 ### Resetting
 
 ```bash
-npm run infra:reset   # destroys the database and MinIO volume
+npm run infra:reset   # destroys the database and MinIO volume (from backend/)
 ```
 
 ---
@@ -404,7 +411,7 @@ An article that twelve of fifteen developers confirmed outranks a newer,
 plausible-looking one with no track record.
 
 The ranking weights live in
-[`packages/shared/src/search.ts`](packages/shared/src/search.ts) rather than in
+[`backend/src/shared/search.ts`](backend/src/shared/search.ts) rather than in
 SQL, so they can be tuned against real queries without a migration.
 
 The whole search is one SQL statement. The results, the three facet counts
@@ -450,7 +457,7 @@ What comes out of the printer is the article and nothing else, on white paper,
 in a size a person can read from a wall.
 
 The rules are in one media query in
-[`apps/web/src/index.css`](apps/web/src/index.css). The console comes off the
+[`frontend/src/index.css`](frontend/src/index.css). The console comes off the
 page (the navigation rail, the metadata rail, the buttons), the palette is
 replaced with black on white so a dark-mode printout is not pale text on a
 white page, the error signature is unfolded, and the article's address is
@@ -591,48 +598,54 @@ through the admin API, which rewrites every article reference.
 
 ```
 iqz-kb/
-├─ apps/
-│  ├─ api/                    NestJS
-│  │  ├─ src/
-│  │  │  ├─ common/           guards, decorators, fingerprinting, types
-│  │  │  ├─ config/           validated environment configuration
-│  │  │  ├─ db/               Kysely setup, migrations, RLS, audit log
-│  │  │  └─ modules/          auth, clients, articles, search, tags,
-│  │  │                       code-blocks, attachments, feedback, analytics
-│  │  └─ scripts/seed.js
-│  └─ web/                    React + Vite + Tailwind v4
-│     └─ src/
-│        ├─ components/       layout, cards, badges, filters, markdown
-│        │  ├─ article/        the article page's parts
-│        │  ├─ editor/         the editor's form and panels
-│        │  └─ ui/             button, badge, form, spinner, section
-│        ├─ hooks/             form state
-│        ├─ lib/              api modules, query hooks and keys, auth,
-│        │                     http client, keycloak grants, lookups
-│        └─ pages/            login, search, article, editor, drafts, browse, admin
-├─ packages/
-│  └─ shared/                 types, permissions, search constants, labels
+├─ backend/                    NestJS
+│  ├─ package.json             its own manifest and its own lockfile
+│  ├─ .env                     its own environment
+│  ├─ src/
+│  │  ├─ common/               guards, decorators, fingerprinting, types
+│  │  ├─ config/               validated environment configuration
+│  │  ├─ db/                   Kysely setup, migrations, RLS, audit log
+│  │  ├─ shared/               types, permissions, search constants, labels
+│  │  └─ modules/              auth, clients, articles, search, tags,
+│  │                           code-blocks, attachments, feedback, analytics
+│  └─ scripts/seed.js
+├─ frontend/                   React + Vite + Tailwind v4
+│  ├─ package.json             its own manifest and its own lockfile
+│  ├─ .env                     its own environment
+│  └─ src/
+│     ├─ components/           layout, cards, badges, filters, markdown
+│     │  ├─ article/           the article page's parts
+│     │  ├─ editor/            the editor's form and panels
+│     │  └─ ui/                button, badge, form, spinner, section
+│     ├─ hooks/                form state
+│     ├─ lib/                  api modules, query hooks and keys, auth,
+│     │                        http client, keycloak grants, lookups
+│     ├─ shared/               the copy of the shared vocabulary this app uses
+│     └─ pages/                login, search, article, editor, drafts, browse, admin
 ├─ infra/
-│  ├─ docker/                 compose stack, Postgres roles, Keycloak realm
-│  └─ setup/                  bootstrap for existing PostgreSQL / Keycloak
+│  ├─ docker/                  compose stack, Postgres roles, Keycloak realm
+│  └─ setup/                   bootstrap for existing PostgreSQL / Keycloak
 └─ docs/
-   ├─ ARCHITECTURE.md         the full architecture plan
-   ├─ API.md                  the HTTP surface, written out
-   ├─ SCHEMA.md               database schema reference
-   ├─ LOGGING.md              the log contract: what each record means
-   ├─ AUDIT.md                the architecture and design audit, and its open findings
-   ├─ SECURITY_AUDIT.md       the repository security review
-   ├─ FINDINGS_2026-12-29.md  the verification of the two audits above, and what it fixed
-   ├─ openapi.json            the generated OpenAPI document
-   ├─ erd.md                  the ERD: picture, Mermaid source and plain text
-   └─ erd.mjs                 the ERD generator
+   ├─ ARCHITECTURE.md          the full architecture plan
+   ├─ API.md                   the HTTP surface, written out
+   ├─ SCHEMA.md                database schema reference
+   ├─ LOGGING.md               the log contract: what each record means
+   ├─ AUDIT.md                 the architecture and design audit, and its open findings
+   ├─ SECURITY_AUDIT.md        the repository security review
+   ├─ FINDINGS_2026-12-29.md   the verification of the two audits above, and what it fixed
+   ├─ openapi.json             the generated OpenAPI document
+   ├─ erd.md                   the ERD: picture, Mermaid source and plain text
+   └─ erd.mjs                  the ERD generator
 ```
+
+The two apps are separate: separate manifests, separate lockfiles,
+separate `.env` files, separate installs, separate builds. There is no
+workspace at the root and no package that both depend on.
 
 The layers are strict and may only be depended on downwards:
 `pages → components → hooks → api → http` in the SPA, and
-`controller → service → repository → database` in the API. The rules, and
-the shared package that holds the vocabulary both apps use, are in
-[§15 of the architecture document](docs/ARCHITECTURE.md#15-engineering-principles).
+`controller → service → repository → database` in the API. The rules are
+in [§15 of the architecture document](docs/ARCHITECTURE.md#15-engineering-principles).
 
 ---
 
@@ -643,11 +656,12 @@ depends on what connectivity the organisation already has. The application is
 containerised and the storage layer sits behind an interface, so the local
 MinIO setup and Google Cloud Storage are interchangeable.
 
-The API has a Dockerfile (`apps/api/Dockerfile`) and a compose service
+The API has a Dockerfile (`backend/Dockerfile`) and a compose service
 behind the `prod` profile:
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml --profile prod up -d --build
+cd backend
+docker compose --env-file .env -f ../infra/docker/docker-compose.yml --profile prod up -d --build
 npm run db:migrate    # run these before the first container comes up
 ```
 

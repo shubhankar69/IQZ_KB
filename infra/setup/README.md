@@ -13,7 +13,7 @@ Assumes:
 ## 1. PostgreSQL
 
 ```bash
-npm run db:create
+cd backend && npm run db:create
 ```
 
 That creates the `iqz_kb` database plus the `iqz_app` and `iqz_identity`
@@ -22,7 +22,7 @@ roles. It connects as a superuser: the default is
 superuser differs:
 
 ```bash
-DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:create
+DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:create   # from backend/
 ```
 
 It is idempotent, so running it twice is safe.
@@ -148,7 +148,8 @@ throwaway realm. See the re-import warning above.
 ## 3. Environment
 
 ```bash
-cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
 Then set:
@@ -173,7 +174,7 @@ that is the thing to check: decode the access token and look at `aud`.
 IQZ KB needs somewhere to put attachments. If you do not have MinIO running:
 
 ```bash
-docker compose -f infra/docker/docker-compose.yml up -d minio minio-init
+cd backend && npm run infra:minio
 ```
 
 That is the only container IQZ KB needs when PostgreSQL and Keycloak are
@@ -182,10 +183,15 @@ already provided.
 ## 5. Run
 
 ```bash
-npm install
+cd backend && npm install && cd ..
+cd frontend && npm install && cd ..
+
+cd backend
 npm run db:migrate
 npm run db:seed
-npm run dev
+cd ..
+
+cd frontend && npm run dev
 ```
 
 Open http://localhost:5173 and sign in as `dev@iqz.test` / `dev123`.

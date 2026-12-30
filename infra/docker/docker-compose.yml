@@ -136,8 +136,8 @@ services:
   api:
     logging: *default-logging
     build:
-      context: ../..
-      dockerfile: apps/api/Dockerfile
+      context: ../../backend
+      dockerfile: Dockerfile
     container_name: iqz-kb-api
     restart: unless-stopped
     profiles: ['prod']

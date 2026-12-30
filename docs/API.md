@@ -14,7 +14,7 @@ it cannot describe an API that is not the one there.
 | The browsable version | http://localhost:3000/api/docs |
 | The raw JSON the page uses | http://localhost:3000/api/docs-json |
 
-Regenerate and check it:
+Regenerate and check it (from `backend/`):
 
 ```
 npm run openapi           # write docs/openapi.json
@@ -307,13 +307,13 @@ database cannot be reached.
 ## How the documentation is kept in step with the code
 
 **The schemas are classes, not types.** The request and response bodies
-are described by classes in `apps/api/src/`, and the classes carry
+are described by classes in `backend/src/`, and the classes carry
 `@ApiProperty()` next to the validators that enforce the same rules.
 The length in a schema and the length in a `MaxLength` are written in
 the same place.
 
 **The response classes declare `implements` against the shared
-interface they mirror.** The types in `@iqz-kb/shared` are where the
+interface they mirror.** The types in `src/shared` are where the
 shapes are written down once, for the SPA as well as for the API. The
 classes in the API mirror them and the compiler refuses the build if a
 field is renamed in one place and not the other. The documentation is
