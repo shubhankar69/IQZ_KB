@@ -1,4 +1,4 @@
-import type { SearchResponse } from '@iqz-kb/shared';
+import type { SearchableStatus, SearchResponse } from '@iqz-kb/shared';
 import { get } from './request';
 
 interface SearchParams {
@@ -6,6 +6,7 @@ interface SearchParams {
   clientId?: string;
   projectId?: string;
   tags?: string[];
+  status?: SearchableStatus;
   page?: number;
 }
 
@@ -19,6 +20,7 @@ export const searchApi = {
       clientId: query.clientId,
       projectId: query.projectId,
       tags: query.tags?.length ? query.tags.join(',') : undefined,
+      status: query.status,
       page: query.page && query.page > 1 ? query.page : undefined,
     }),
 };

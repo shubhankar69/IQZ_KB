@@ -34,6 +34,16 @@ export function SearchPage() {
     [params],
   );
 
+  /**
+   * The status filter, as the rail offers it.
+   *
+   * The rail has two rows, "All articles" and "Outdated only", so the URL
+   * says `status=outdated` or says nothing. Anything else in the URL is
+   * not a state the rail can show, and is dropped rather than sent to the
+   * API, which would refuse it.
+   */
+  const status = params.get('status') === 'outdated' ? ('outdated' as const) : undefined;
+
   const [input, setInput] = useState(query);
   const [showFilters, setShowFilters] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -86,21 +96,23 @@ export function SearchPage() {
    * Whether there is something to search for.
    *
    * Text or a filter: either one is enough. A search with no text but a
-   * client filter lists that client's articles, which is what the filter
+   * client filter lists that client's articles, and one with only the
+   * status filter lists the outdated articles, which is what the filter
    * panel does before anything has been typed.
    */
   const hasQuery = query.trim().length > 0;
-  const hasFilter = Boolean(clientId) || Boolean(projectId) || tags.length > 0;
+  const hasFilter =
+    Boolean(clientId) || Boolean(projectId) || Boolean(status) || tags.length > 0;
   const showResults = hasQuery || hasFilter;
 
   const results = useSearch(
-    { q: query, clientId, projectId, tags, page },
+    { q: query, clientId, projectId, tags, status, page },
     showResults,
   );
 
   const activeFilters: ActiveFilters = useMemo(
-    () => ({ clientId, projectId, tags }),
-    [clientId, projectId, tags],
+    () => ({ clientId, projectId, tags, status }),
+    [clientId, projectId, tags, status],
   );
 
   function applyFilters(next: ActiveFilters) {
@@ -108,11 +120,13 @@ export function SearchPage() {
     updated.delete('clientId');
     updated.delete('projectId');
     updated.delete('tags');
+    updated.delete('status');
     updated.delete('page');
 
     if (next.clientId) updated.set('clientId', next.clientId);
     if (next.projectId) updated.set('projectId', next.projectId);
     if (next.tags.length) updated.set('tags', next.tags.join(','));
+    if (next.status) updated.set('status', next.status);
 
     setParams(updated);
   }
@@ -137,7 +151,7 @@ export function SearchPage() {
   const data = results.data;
   const totalPages = data ? Math.ceil(data.total / 20) : 0;
   const activeFilterCount =
-    (clientId ? 1 : 0) + (projectId ? 1 : 0) + tags.length;
+    (clientId ? 1 : 0) + (projectId ? 1 : 0) + (status ? 1 : 0) + tags.length;
 
   /**
    * The results take the keyboard when a search is submitted.

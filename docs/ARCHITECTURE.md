@@ -936,7 +936,8 @@ PATCH  /api/clients/projects/:id
 DELETE /api/clients/projects/:id        refused while it still has articles
 
 # Search
-GET    /api/search?q=&clientId=&projectId=&tags=&page=
+GET    /api/search?q=&clientId=&projectId=&tags=&status=&page=
+                                    status is published or outdated; without it, both
 
 # Browse
 GET    /api/browse                    the clients, the projects, the counts

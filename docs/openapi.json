@@ -4765,6 +4765,19 @@
               "example": 1,
               "type": "number"
             }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Only articles with this status. A search reads published and outdated articles, so those are the two it may be narrowed to. Without it, both are returned.",
+            "schema": {
+              "enum": [
+                "published",
+                "outdated"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4779,7 +4792,7 @@
             }
           },
           "400": {
-            "description": "The query was refused: a `clientId` or `projectId` that is not a uuid, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.",
+            "description": "The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.",
             "content": {
               "application/json": {
                 "schema": {

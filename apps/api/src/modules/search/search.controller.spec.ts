@@ -170,6 +170,60 @@ describe('the shape of a tag in a search', () => {
   });
 });
 
+describe('the status of a search', () => {
+  it('accepts a status a search reads', async () => {
+    const { controller, search } = controllerWithStub();
+
+    await controller.query(user, 'pool', undefined, undefined, undefined, undefined, 'outdated');
+
+    expect(search.search).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({ filters: expect.objectContaining({ status: 'outdated' }) }),
+    );
+  });
+
+  it('rejects a status a search does not read', async () => {
+    const { controller, search } = controllerWithStub();
+
+    // A draft is not in a search, so asking for one is a mistake rather
+    // than a search that finds nothing.
+    await expect(
+      controller.query(user, 'pool', undefined, undefined, undefined, undefined, 'draft'),
+    ).rejects.toThrow(BadRequestException);
+    expect(search.search).not.toHaveBeenCalled();
+  });
+
+  it('rejects a status that is not one at all', async () => {
+    const { controller, search } = controllerWithStub();
+
+    // Left unchecked this reaches Postgres as an enum cast and comes back
+    // as a 500 for something the caller got wrong.
+    await expect(
+      controller.query(user, 'pool', undefined, undefined, undefined, undefined, 'out of date'),
+    ).rejects.toThrow(BadRequestException);
+    expect(search.search).not.toHaveBeenCalled();
+  });
+
+  it('says which statuses it reads', async () => {
+    const { controller } = controllerWithStub();
+
+    await expect(
+      controller.query(user, 'pool', undefined, undefined, undefined, undefined, 'draft'),
+    ).rejects.toThrow(/published, outdated/);
+  });
+
+  it('leaves the filter out when no status was asked for', async () => {
+    const { controller, search } = controllerWithStub();
+
+    await controller.query(user, 'pool');
+
+    expect(search.search).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({ filters: expect.objectContaining({ status: undefined }) }),
+    );
+  });
+});
+
 describe('the depth of a search', () => {
   it('asks for the page that was asked for', async () => {
     const { controller, search } = controllerWithStub();

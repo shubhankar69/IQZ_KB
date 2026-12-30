@@ -31,6 +31,16 @@ export const RANKING_PENALTIES = {
   outdated: 0.5,
 } as const;
 
+/**
+ * The statuses a search may be narrowed to.
+ *
+ * A search reads the knowledge base: the published articles and the
+ * outdated ones that are still in it. A draft and an archived article are
+ * not in a search at all, so there is nothing to narrow to.
+ */
+export const SEARCHABLE_STATUSES = ['published', 'outdated'] as const;
+export type SearchableStatus = (typeof SEARCHABLE_STATUSES)[number];
+
 /** Recency half-life, in days. */
 export const RECENCY_HALF_LIFE_DAYS = 548;
 

@@ -23,6 +23,7 @@ export function useSearch(query: SearchQuery, enabled = true) {
         clientId: query.clientId,
         projectId: query.projectId,
         tags: query.tags,
+        status: query.status,
         page: query.page,
       }),
     enabled,

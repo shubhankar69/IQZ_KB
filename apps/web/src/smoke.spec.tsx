@@ -318,6 +318,61 @@ describe('shell smoke test', () => {
     await waitFor(() => expect(screen.getByText('Acme')).toBeTruthy());
   });
 
+  describe('the status filter', () => {
+    const search = api.search as unknown as ReturnType<typeof vi.fn>;
+
+    it('narrows a search to the outdated articles', async () => {
+      search.mockClear();
+
+      renderRoute(<SearchPage />, '/?q=pool');
+      await waitFor(() =>
+        expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+      fireEvent.click(screen.getByLabelText('Outdated only'));
+
+      await waitFor(() =>
+        expect(search).toHaveBeenCalledWith(
+          expect.objectContaining({ q: 'pool', status: 'outdated' }),
+        ),
+      );
+    });
+
+    it('searches for the outdated articles with nothing typed', async () => {
+      search.mockClear();
+
+      // A filter on its own is enough to search: the page lists the
+      // outdated articles rather than showing the client list.
+      renderRoute(<SearchPage />, '/?status=outdated');
+
+      await waitFor(() =>
+        expect(search).toHaveBeenCalledWith(
+          expect.objectContaining({ q: '', status: 'outdated' }),
+        ),
+      );
+      expect(screen.queryByText('Start with what you know')).toBeNull();
+    });
+
+    it('goes back to every article', async () => {
+      search.mockClear();
+
+      renderRoute(<SearchPage />, '/?q=pool&status=outdated');
+      await waitFor(() =>
+        expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+      fireEvent.click(screen.getByLabelText('All articles'));
+
+      await waitFor(() =>
+        expect(search).toHaveBeenCalledWith(
+          expect.objectContaining({ q: 'pool', status: undefined }),
+        ),
+      );
+    });
+  });
+
   describe('what a reader can do with a result', () => {
     const openSearch = async () => {
       renderRoute(<SearchPage />, '/?q=pool');

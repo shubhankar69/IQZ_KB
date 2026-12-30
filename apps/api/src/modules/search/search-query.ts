@@ -99,6 +99,19 @@ function matchedCte(
   }
 
   /**
+   * The status filter.
+   *
+   * A search reads published and outdated articles, and an outdated one
+   * is demoted rather than hidden, so a reader who wants to see what has
+   * gone stale has no way to ask for it. This narrows the set to one
+   * status, which is also what makes "outdated only" a filter that works
+   * before anything has been typed.
+   */
+  if (filters.status) {
+    conditions.push(sql`a.status = ${filters.status}::article_status`);
+  }
+
+  /**
    * The tag filter.
    *
    * A filter that was asked for is a filter, whether or not it resolves.
@@ -159,18 +172,19 @@ function matchedCte(
    * With text, the article has to match the query by one of the four
    * retrieval paths.
    *
-   * Without text (an empty query with a client or tag filter) the
-   * article only has to be *visible*, and the filter does the narrowing.
-   * That is what makes the filter panel work before anything has been
-   * typed: choosing a client lists that client's articles, rather than
-   * matching nothing.
+   * Without text (an empty query with a client, tag or status filter)
+   * the article only has to be *visible*, and the filter does the
+   * narrowing. That is what makes the filter panel work before anything
+   * has been typed: choosing a client lists that client's articles,
+   * rather than matching nothing.
    *
    * An empty query with no filter at all matches nothing, deliberately:
    * that would be a browse of every article in the knowledge base, and
    * the page shows a "start with what you know" list instead.
    */
   const hasText = classified.terms.trim().length > 0;
-  const hasFilter = Boolean(filters.clientId || filters.projectId) || tagsRequested;
+  const hasFilter =
+    Boolean(filters.clientId || filters.projectId || filters.status) || tagsRequested;
 
   /**
    * The trigram arm is written as the `%` operator rather than as

@@ -6,6 +6,7 @@ import type {
   VerificationOutcome,
 } from './permissions';
 import type { RelatedReason } from './related';
+import type { SearchableStatus } from './search';
 
 /** -------------------------------------------------------------------------
  * Users and access
@@ -325,6 +326,8 @@ export interface SearchFilters {
   clientId?: string;
   projectId?: string;
   tags?: string[];
+  /** Only articles with this status. Absent means both of the searchable ones. */
+  status?: SearchableStatus;
   environment?: string;
   layer?: string;
 }

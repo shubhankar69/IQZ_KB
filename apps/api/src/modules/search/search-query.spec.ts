@@ -209,6 +209,29 @@ describe('the search SQL', () => {
     expect(sql).toContain('a.project_id =');
   });
 
+  /**
+   * The status filter narrows the set to the outdated articles, or to
+   * the published ones. Without it the set holds both, which is what the
+   * ranking expects: an outdated article is demoted rather than hidden.
+   */
+  describe('a status filter', () => {
+    it('narrows the set to the status that was asked for', () => {
+      const { sql, parameters } = search(classified, { status: 'outdated' });
+
+      expect(sql).toContain('a.status =');
+      expect(parameters).toContain('outdated');
+    });
+
+    it('leaves both statuses in when none was asked for', () => {
+      const { sql } = search();
+
+      // The ranking demotes an outdated article by half, and an article
+      // filtered out before it reaches the ranking is never demoted.
+      expect(sql).not.toContain('a.status =');
+      expect(sql).toContain("status IN ('published', 'outdated')");
+    });
+  });
+
   it('passes the ranking weights through as parameters rather than literals', () => {
     const { sql, parameters } = search();
 
@@ -381,6 +404,15 @@ describe('the search SQL', () => {
       // before anything has been typed.
       expect(sql).toContain('AND TRUE');
       expect(sql).toContain('a.client_id =');
+    });
+
+    it('matches everything the status filter allows', () => {
+      const { sql } = search(empty, { status: 'outdated' });
+
+      // Choosing "Outdated only" with nothing typed lists the outdated
+      // articles, rather than matching nothing.
+      expect(sql).toContain('AND TRUE');
+      expect(sql).toContain('a.status =');
     });
   });
 

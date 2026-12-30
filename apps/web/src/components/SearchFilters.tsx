@@ -6,6 +6,8 @@ export interface ActiveFilters {
   clientId?: string;
   projectId?: string;
   tags: string[];
+  /** Only the outdated articles. Absent means every article a search returns. */
+  status?: 'outdated';
 }
 
 /** A single radio row in the facet rail. */
@@ -58,7 +60,10 @@ export function SearchFilters({
   onChange: (next: ActiveFilters) => void;
 }) {
   const hasFilters =
-    Boolean(active.clientId) || Boolean(active.projectId) || active.tags.length > 0;
+    Boolean(active.clientId) ||
+    Boolean(active.projectId) ||
+    Boolean(active.status) ||
+    active.tags.length > 0;
 
   /**
    * The projects of the selected client.
@@ -79,7 +84,12 @@ export function SearchFilters({
           <button
             type="button"
             onClick={() =>
-              onChange({ tags: [], clientId: undefined, projectId: undefined })
+              onChange({
+                tags: [],
+                clientId: undefined,
+                projectId: undefined,
+                status: undefined,
+              })
             }
             className="text-2xs font-medium text-primary hover:underline"
           >
@@ -131,6 +141,30 @@ export function SearchFilters({
           ))}
         </section>
       )}
+
+      {/*
+        The status filter.
+
+        An outdated article is demoted in the ranking rather than hidden,
+        so a reader who wants to see what has gone stale has no way to ask
+        for it. This is the way to ask, and it works before anything has
+        been typed: on its own it lists the outdated articles.
+      */}
+      <section className="border-b border-border px-2 py-2.5">
+        <h3 className="micro-label mb-1 px-1.5">Status</h3>
+        <FacetRow
+          name="status"
+          checked={!active.status}
+          onChange={() => onChange({ ...active, status: undefined })}
+          label="All articles"
+        />
+        <FacetRow
+          name="status"
+          checked={active.status === 'outdated'}
+          onChange={() => onChange({ ...active, status: 'outdated' })}
+          label="Outdated only"
+        />
+      </section>
 
       {facets && facets.tags.length > 0 && (
         <section className="px-2 py-2.5">

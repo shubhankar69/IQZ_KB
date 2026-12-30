@@ -139,6 +139,24 @@ describe.skipIf(!hasDatabase)('the search service against a database', () => {
     expect(response.results.every((result) => result.clientId === clientId)).toBe(true);
   });
 
+  it('answers a search narrowed to the outdated articles, with no text', async () => {
+    const tags = new TagsService(new TagRepository(db), new ArticleTagRepository(db));
+    const logger = new SearchLoggerService(new SearchAnalyticsRepository(db), fakeLogger(), fakeMetrics());
+    const service = new SearchService(db, tags, logger);
+
+    const response = await service.search(user, {
+      query: '',
+      filters: { status: 'outdated' },
+      page: 1,
+    });
+
+    // Choosing "Outdated only" with nothing typed lists the outdated
+    // articles, and nothing else.
+    expect(response.total).toBeGreaterThan(0);
+    expect(response.results.length).toBeGreaterThan(0);
+    expect(response.results.every((result) => result.status === 'outdated')).toBe(true);
+  });
+
   it('reports the total for a page past the end', async () => {
     const tags = new TagsService(new TagRepository(db), new ArticleTagRepository(db));
     const logger = new SearchLoggerService(new SearchAnalyticsRepository(db), fakeLogger(), fakeMetrics());

@@ -7,7 +7,14 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { isSlug, isUuid, pageParam, SEARCH_DEFAULTS } from '@iqz-kb/shared';
+import {
+  isSlug,
+  isUuid,
+  pageParam,
+  SEARCH_DEFAULTS,
+  SEARCHABLE_STATUSES,
+  type SearchableStatus,
+} from '@iqz-kb/shared';
 import { SearchService } from './search.service';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { throttleLimit } from '../../common/throttle';
@@ -100,6 +107,16 @@ export class SearchController {
     example: 'spring-boot,postgresql',
   })
   @ApiQuery({
+    name: 'status',
+    required: false,
+    description:
+      'Only articles with this status. A search reads published and ' +
+      'outdated articles, so those are the two it may be narrowed to. ' +
+      'Without it, both are returned.',
+    enum: [...SEARCHABLE_STATUSES],
+    example: 'outdated',
+  })
+  @ApiQuery({
     name: 'page',
     required: false,
     description:
@@ -112,7 +129,7 @@ export class SearchController {
   })
   @ApiOkResponse({ description: 'The results, and the facets.', type: SearchResponseDto })
   @BadRequestResponse(
-    'The query was refused: a `clientId` or `projectId` that is not a uuid, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.',
+    'The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.',
   )
   @UnauthorizedResponse()
   @TooManyRequestsResponse()
@@ -134,6 +151,7 @@ export class SearchController {
     @Query('projectId') projectId?: string,
     @Query('tags') tags?: string,
     @Query('page') page?: string,
+    @Query('status') status?: string,
   ) {
     /**
      * The filters are checked before they reach the database.
@@ -150,6 +168,21 @@ export class SearchController {
       if (value && !isUuid(value)) {
         throw new BadRequestException(`"${name}" must be a uuid.`);
       }
+    }
+
+    /**
+     * The status is checked against the two a search reads.
+     *
+     * A status is an enum in the database, so a value that is not one of
+     * them would reach Postgres as a parameter and come back as an error:
+     * a 500 for something the caller got wrong. A draft or an archived
+     * article is not in a search either, so naming one is refused here
+     * rather than answered with an empty page that looks like a result.
+     */
+    if (status && !SEARCHABLE_STATUSES.includes(status as SearchableStatus)) {
+      throw new BadRequestException(
+        `"status" must be one of: ${SEARCHABLE_STATUSES.join(', ')}.`,
+      );
     }
 
     /**
@@ -212,6 +245,7 @@ export class SearchController {
         clientId: clientId || undefined,
         projectId: projectId || undefined,
         tags: tagSlugs,
+        status: status ? (status as SearchableStatus) : undefined,
       },
       /**
        * The page is capped here rather than in the service, because the
