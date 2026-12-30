@@ -9,6 +9,7 @@ import { ArticleVerificationCountsService } from './article-verification-counts.
 import { ArticleCodeBlockRepository } from './article-code-block.repository';
 import { ArticleRevisionRepository } from './article-revision.repository';
 import { ArticleViewRepository } from './article-view.repository';
+import { ArticleShareLinkRepository } from './article-share-link.repository';
 import { TagsModule } from '../tags/tags.module';
 import { FeedbackModule } from '../feedback/feedback.module';
 import { AttachmentsModule } from '../attachments/attachments.module';
@@ -32,6 +33,7 @@ import { AttachmentsModule } from '../attachments/attachments.module';
     ArticleCodeBlockRepository,
     ArticleRevisionRepository,
     ArticleViewRepository,
+    ArticleShareLinkRepository,
   ],
   controllers: [ArticlesController],
   exports: [ArticleVerificationCountsService],

@@ -31,6 +31,18 @@ export function errorReason(error: unknown): RefusalReason | undefined {
 }
 
 /**
+ * Whether the API answered "there is no such thing".
+ *
+ * A 404 is what a share link that has been revoked answers with, and
+ * what an article that has been deleted answers with. The page has to
+ * tell those apart, because "this link no longer works" and "this
+ * article is gone" are different things to say to a reader.
+ */
+export function isNotFound(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 404;
+}
+
+/**
  * Turning an error into something a person can read.
  *
  * The API sends its messages as `{ message: string | string[] }`, and

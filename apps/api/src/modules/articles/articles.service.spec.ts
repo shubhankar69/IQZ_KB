@@ -80,6 +80,7 @@ function build(status: ArticleSelect['status']) {
     {} as never,
     { record, recordSafely: record } as never,
     fakeLogger(),
+    { idForCurrentToken: async () => null } as never,
   );
 
   return { service, setStatus, record, row };

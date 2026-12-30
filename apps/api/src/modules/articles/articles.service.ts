@@ -14,13 +14,16 @@ import {
   type ArticleStatus,
   type ArticleSummary,
   type AuditAction,
+  type CreatedShareLink,
   type RelatedArticle,
+  type ShareLink,
 } from '@iqz-kb/shared';
 import { PinoLogger } from 'nestjs-pino';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { RefusalException } from '../../common/refusal';
 import { assertPatchNotEmpty } from '../../common/patch';
 import { describeError } from '../../common/logging/sanitize';
+import { hashShareToken, newShareToken } from '../../common/share-token';
 import type { ArticleSelect } from '../../db/types';
 import { AuditService } from '../../db/audit.service';
 import { computeFingerprint } from '../../common/error-fingerprint';
@@ -30,6 +33,7 @@ import { TagsService } from '../tags/tags.service';
 import { TagAssignmentService } from '../tags/tag-assignment.service';
 import { ArticleCodeBlocksService } from './article-code-blocks.service';
 import { ArticleRepository } from './article.repository';
+import { ArticleShareLinkRepository } from './article-share-link.repository';
 import { ArticleViewRepository } from './article-view.repository';
 import type { ArticleListFilters } from './article.types';
 import type { ArticleBodyDto, ArticlePatchInput } from './articles.dto';
@@ -84,6 +88,7 @@ export class ArticlesService {
     private readonly slugs: ArticleSlugService,
     private readonly audit: AuditService,
     private readonly logger: PinoLogger,
+    private readonly shareLinks: ArticleShareLinkRepository,
   ) {}
 
   // ---------------------------------------------------------------------
@@ -123,10 +128,19 @@ export class ArticlesService {
      * The audit entry is the point of the reveal: the classification does
      * not stop anybody reading, so the record of who read what is what
      * makes it a handling rule rather than a formality.
+     *
+     * A reveal through a share link says which link it came through. The
+     * reader of a shared article is often somebody the policies would not
+     * otherwise have admitted, so the link is the reason the reveal was
+     * possible at all, and the entry without it would not say why this
+     * person could read this article.
      */
     if (masksBody(row.classification) && reveal) {
+      const shareLinkId = await this.shareLinks.idForCurrentToken(user);
+
       await this.audit.recordSafely(user.id, 'article.reveal', 'article', row.id, {
         classification: row.classification,
+        ...(shareLinkId ? { via: 'share_link', shareLinkId } : {}),
       });
     }
 
@@ -658,6 +672,108 @@ export class ArticlesService {
     });
 
     return this.get(user, row.id);
+  }
+
+  // ---------------------------------------------------------------------
+  // Share links
+  // ---------------------------------------------------------------------
+
+  /**
+   * Create a link that lets whoever holds it open this article.
+   *
+   * The token is returned here and nowhere else: the database holds its
+   * SHA-256, so a link that has been lost is replaced rather than
+   * recovered.
+   */
+  async createShareLink(user: AuthenticatedUser, idOrSlug: string): Promise<CreatedShareLink> {
+    const row = await this.requireSharable(user, idOrSlug);
+
+    const token = newShareToken();
+    const link = await this.shareLinks.create(user, {
+      articleId: row.id,
+      tokenHash: hashShareToken(token),
+    });
+
+    await this.audit.recordSafely(user.id, 'article.share_link_created', 'article', row.id, {
+      shareLinkId: link.id,
+    });
+
+    return {
+      id: link.id,
+      articleId: row.id,
+      createdAt: link.created_at.toISOString(),
+      token,
+    };
+  }
+
+  /** The links of an article that still work. */
+  async listShareLinks(user: AuthenticatedUser, idOrSlug: string): Promise<ShareLink[]> {
+    const row = await this.requireSharable(user, idOrSlug);
+    const links = await this.shareLinks.listForArticle(user, row.id);
+
+    return links.map((link) => ({
+      id: link.id,
+      articleId: row.id,
+      createdAt: link.created_at.toISOString(),
+    }));
+  }
+
+  /**
+   * Revoke a link.
+   *
+   * The reader who holds it stops being able to open the article at once:
+   * the next request with that token is a 404. A link that is already
+   * revoked is a 404 too, so revoking one twice says nothing was done
+   * rather than pretending it was done again.
+   */
+  async revokeShareLink(user: AuthenticatedUser, idOrSlug: string, linkId: string): Promise<void> {
+    const row = await this.requireSharable(user, idOrSlug);
+
+    const revoked = await this.shareLinks.revoke(user, row.id, linkId);
+    if (!revoked) throw new NotFoundException('Share link not found');
+
+    await this.audit.recordSafely(user.id, 'article.share_link_revoked', 'article', row.id, {
+      shareLinkId: linkId,
+    });
+  }
+
+  /**
+   * The article a link may be made for, and the caller who may make one.
+   *
+   * The same rule as every other write on an article: its author, or a
+   * curator. And the article has to be one a link makes sense for: a
+   * `secret` article that is in the knowledge base. A draft is not in
+   * it, and an archived article has been taken out of it on purpose, so
+   * a link to either would be a way round a decision somebody made.
+   */
+  private async requireSharable(
+    user: AuthenticatedUser,
+    idOrSlug: string,
+  ): Promise<ArticleSelect> {
+    const row = await this.requireArticle(user, idOrSlug);
+
+    if (row.created_by !== user.id && !roleAtLeast(user.role, 'editor')) {
+      throw new RefusalException(
+        'not_the_author_or_editor',
+        'Only the author or an editor can share this article.',
+      );
+    }
+
+    if (row.classification !== 'secret') {
+      throw new BadRequestException(
+        'Only an article classified as secret can be shared by link. An article with another ' +
+          'classification is read by the people who have access to its client, so it needs no link.',
+      );
+    }
+
+    if (row.status !== 'published' && row.status !== 'outdated') {
+      throw new BadRequestException(
+        `The article is ${row.status}. Only a published or outdated article can be shared by link.` +
+          (WAY_BACK[row.status] ?? ''),
+      );
+    }
+
+    return row;
   }
 
   /**

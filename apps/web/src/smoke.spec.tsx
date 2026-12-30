@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -130,6 +130,14 @@ vi.mock('./lib/api', () => ({
     createArticle: vi.fn(async () => summary),
     updateArticle: vi.fn(async () => article),
     deleteArticle: vi.fn(async () => ({ ok: true })),
+    shareLinks: vi.fn(async () => []),
+    createShareLink: vi.fn(async () => ({
+      id: 'l1',
+      articleId: 'a1',
+      createdAt: '2026-01-02T00:00:00Z',
+      token: 'token-1',
+    })),
+    revokeShareLink: vi.fn(async () => ({ ok: true })),
     related: vi.fn(async () => [
       {
         ...summary,
@@ -258,6 +266,8 @@ import { AdminPage } from './pages/AdminPage';
 import { Layout } from './components/Layout';
 import { api } from './lib/api';
 import { useReadingMode } from './lib/reading-mode';
+import { getShareToken } from './lib/share-token';
+import { formatDate } from './lib/format';
 
 function renderRoute(ui: React.ReactNode, path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -690,6 +700,242 @@ describe('shell smoke test', () => {
     );
     expect(screen.getByText('Details')).toBeTruthy();
     expect(screen.getByText('Handling')).toBeTruthy();
+  });
+
+  describe('the share links of a secret article', () => {
+    const articleApi = api.article as unknown as ReturnType<typeof vi.fn>;
+    const shareLinks = api.shareLinks as unknown as ReturnType<typeof vi.fn>;
+    const createShareLink = api.createShareLink as unknown as ReturnType<typeof vi.fn>;
+    const revokeShareLink = api.revokeShareLink as unknown as ReturnType<typeof vi.fn>;
+
+    /** The article the page reads, as a secret one unless a test says otherwise. */
+    function withArticle(overrides: Record<string, unknown> = {}) {
+      const original = articleApi.getMockImplementation();
+      articleApi.mockImplementation(async () => ({
+        ...article,
+        classification: 'secret',
+        contentRestricted: true,
+        ...overrides,
+      }));
+
+      return () => articleApi.mockImplementation(original as never);
+    }
+
+    afterEach(() => {
+      shareLinks.mockClear();
+      shareLinks.mockImplementation(async () => []);
+      createShareLink.mockClear();
+      revokeShareLink.mockClear();
+    });
+
+    it('lets a curator create a link, and shows it once', async () => {
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() => expect(screen.getByText('Share link')).toBeTruthy());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Create share link' }));
+
+        await waitFor(() => expect(createShareLink).toHaveBeenCalledWith('a1'));
+
+        // The token is in the address, because a link has to be a link.
+        const address = (await screen.findByLabelText('Share link')) as HTMLInputElement;
+        expect(address.value).toBe(
+          `${window.location.origin}/articles/pool-exhausted?share=token-1`,
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    it('lets the author create one', async () => {
+      session.role = 'developer';
+      const restore = withArticle({ authorId: 'u1' });
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() => expect(screen.getByText('Share link')).toBeTruthy());
+      } finally {
+        session.role = 'admin';
+        restore();
+      }
+    });
+
+    it('offers none to a developer who did not write it', async () => {
+      session.role = 'developer';
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getAllByText('Connection pool exhausted under load').length).toBeGreaterThan(0),
+        );
+
+        expect(screen.queryByText('Share link')).toBeNull();
+        // The links are not even asked for on behalf of somebody who
+        // may not see them.
+        expect(shareLinks).not.toHaveBeenCalled();
+      } finally {
+        session.role = 'admin';
+        restore();
+      }
+    });
+
+    it('offers none for an article that is not secret', async () => {
+      const restore = withArticle({ classification: 'client_internal', contentRestricted: false });
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getAllByText('Connection pool exhausted under load').length).toBeGreaterThan(0),
+        );
+
+        expect(screen.queryByText('Share link')).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    it('offers none for a draft', async () => {
+      const restore = withArticle({ status: 'draft' });
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getAllByText('Connection pool exhausted under load').length).toBeGreaterThan(0),
+        );
+
+        expect(screen.queryByText('Share link')).toBeNull();
+      } finally {
+        restore();
+      }
+    });
+
+    it('revokes a link only after it is confirmed', async () => {
+      shareLinks.mockImplementation(async () => [
+        { id: 'l1', articleId: 'a1', createdAt: '2026-01-02T00:00:00Z' },
+      ]);
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getByText(`Created ${formatDate('2026-01-02T00:00:00Z')}`)).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+
+        // The first click asks; nothing has been revoked yet.
+        expect(revokeShareLink).not.toHaveBeenCalled();
+
+        // The question says what revoking actually does. It used to say
+        // that anybody holding the link could no longer open the article,
+        // which is false for a reader who already has access to the
+        // client, and that is what made a revocation look like it had
+        // failed when it had not.
+        expect(screen.getByText(/stops working/)).toBeTruthy();
+        expect(screen.getByText(/keeps it either way/)).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+
+        await waitFor(() => expect(revokeShareLink).toHaveBeenCalledWith('a1', 'l1'));
+      } finally {
+        restore();
+      }
+    });
+
+    it('carries the token of a link the reader arrived by, and only while the page is open', async () => {
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted?share=token-1');
+        await waitFor(() =>
+          expect(screen.getByText(/You opened this article with a share link/)).toBeTruthy(),
+        );
+
+        // Every request the page makes for the article has to carry it.
+        expect(getShareToken()).toBe('token-1');
+
+        cleanup();
+
+        expect(getShareToken()).toBeUndefined();
+      } finally {
+        restore();
+      }
+    });
+
+    it('sends no token for a page that was not opened by a link', async () => {
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getAllByText('Connection pool exhausted under load').length).toBeGreaterThan(0),
+        );
+
+        expect(getShareToken()).toBeUndefined();
+      } finally {
+        restore();
+      }
+    });
+
+    /**
+     * A revoked link.
+     *
+     * The link stops working, and the reader has to be told that, rather
+     * than being left with a page that says the article is not there:
+     * "this link no longer works" and "this article was deleted" are
+     * different things to say to somebody who was reading it a minute
+     * ago.
+     */
+    it('says so when the link no longer works', async () => {
+      const original = articleApi.getMockImplementation();
+
+      articleApi.mockImplementation(async () => {
+        const error = new Error('Request failed with status code 404');
+        Object.assign(error, {
+          isAxiosError: true,
+          response: { status: 404, data: { message: 'Article not found' } },
+        });
+        throw error;
+      });
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted?share=token-1');
+
+        await waitFor(() => expect(screen.getByText('This link no longer works')).toBeTruthy());
+        expect(
+          screen.getByText(/cannot be opened through this share link/),
+        ).toBeTruthy();
+      } finally {
+        articleApi.mockImplementation(original as never);
+      }
+    });
+
+    it('takes a revoked link off the list', async () => {
+      shareLinks.mockImplementation(async () => [
+        { id: 'l1', articleId: 'a1', createdAt: '2026-01-02T00:00:00Z' },
+      ]);
+      const restore = withArticle();
+
+      try {
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+        await waitFor(() =>
+          expect(screen.getByText(`Created ${formatDate('2026-01-02T00:00:00Z')}`)).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Revoke' })).toBeTruthy());
+        fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+
+        // The link leaves the list. The API stops returning it, and the
+        // panel has nothing to show about a link that no longer works.
+        await waitFor(() => expect(revokeShareLink).toHaveBeenCalledWith('a1', 'l1'));
+      } finally {
+        restore();
+      }
+    });
   });
 
   it('lists the other articles about the same failure, and says why', async () => {

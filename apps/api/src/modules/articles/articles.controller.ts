@@ -13,6 +13,7 @@ import {
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiHeader,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
@@ -50,6 +51,7 @@ import {
   RelatedArticleDto,
 } from '../../common/dto/domain.dto';
 import { OkDto } from '../../common/dto/errors.dto';
+import { CreatedShareLinkDto, ShareLinkDto } from './articles.response';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
 /**
@@ -184,7 +186,19 @@ export class ArticlesController {
     description:
       'One article, by its id or by its slug. The body of a `secret` ' +
       'article comes back empty unless the caller asks for it to be ' +
-      'revealed, and the reveal is written to the audit log.',
+      'revealed, and the reveal is written to the audit log.\n\n' +
+      'A caller who holds a share link for a `secret` article may read it ' +
+      'with the link\'s token, whatever their access to its client. The ' +
+      'token travels in the `X-Share-Token` header, not in the URL, and it ' +
+      'opens that one article and nothing else.',
+  })
+  @ApiHeader({
+    name: 'X-Share-Token',
+    required: false,
+    description:
+      "The token of a share link for this article. Any signed-in caller who " +
+      'holds a live token may read the article it names.',
+    example: 'qjK8vN2pXw7rT4mY9cB1fH3gD5sA6kL8zP0eU2iO4wR6',
   })
   @ApiParam({
     name: 'idOrSlug',
@@ -590,6 +604,129 @@ export class ArticlesController {
     @Body() dto: DuplicateCheckDto,
   ) {
     return this.articles.duplicateCheck(user, dto.title, dto.errorSignature ?? '');
+  }
+
+  /**
+   * The share links of a secret article.
+   *
+   * A link lets any signed-in colleague open an article they could not
+   * otherwise read, so the routes that make and unmake one are guarded
+   * like the other writes on an article: the roles that may contribute,
+   * and then the narrower rule that it is the author or a curator.
+   */
+  @Get(':id/share-links')
+  @ApiOperation({
+    summary: "List an article's share links",
+    description:
+      'The links of this article that still work, newest first. A revoked ' +
+      'link is not in the list: it no longer does anything, and it is on ' +
+      'the audit record. Only the author of the article or a curator may ' +
+      'see them.\n\n' +
+      "A link's token is not in the answer. It is returned once, when the " +
+      'link is created, so a link that has been lost is replaced rather ' +
+      'than recovered.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: "The article's id, or its slug.",
+    type: String,
+    example: 'connection-pool-exhausted',
+  })
+  @ApiOkResponse({ description: 'The links that still work.', type: [ShareLinkDto] })
+  @BadRequestResponse('The article is not one a link may be made for.')
+  @ForbiddenResponse('The caller is neither the author of the article nor an editor.')
+  @NotFoundResponse('No article with that id or slug is visible to the caller.')
+  @UnauthorizedResponse()
+  @InternalServerErrorResponse()
+  async listShareLinks(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.articles.listShareLinks(user, id);
+  }
+
+  @Post(':id/share-links')
+  @ApiOperation({
+    summary: 'Create a share link for a secret article',
+    description:
+      'Create a link that lets any signed-in colleague who holds it open ' +
+      'this article, whatever their access to its client. The body is still ' +
+      'withheld until the reader reveals it, and a reveal through a link ' +
+      'records the link it came through.\n\n' +
+      'Only a `secret` article that is published or outdated can be shared, ' +
+      'and only by its author or a curator. Requires one of the roles ' +
+      '`admin`, `editor` or `developer`.\n\n' +
+      'The token is in the answer to this call and in no other: create ' +
+      'another link rather than asking for this one again.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: "The article's id, or its slug.",
+    type: String,
+    example: 'connection-pool-exhausted',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'The link, with the token to put in its URL.',
+    type: CreatedShareLinkDto,
+  })
+  @BadRequestResponse('The article is not `secret`, or it is not published or outdated.')
+  @ForbiddenResponse(
+    'The role on the request is not one of `admin`, `editor` or `developer`, or the caller is neither the author nor an editor.',
+  )
+  @NotFoundResponse('No article with that id or slug is visible to the caller.')
+  @UnauthorizedResponse()
+  @TooManyRequestsResponse()
+  @InternalServerErrorResponse()
+  @Roles('admin', 'editor', 'developer')
+  @Throttle({
+    default: throttleLimit('articleWrite'),
+  })
+  async createShareLink(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.articles.createShareLink(user, id);
+  }
+
+  @Delete(':id/share-links/:linkId')
+  @ApiOperation({
+    summary: 'Revoke a share link',
+    description:
+      'Stop a link working. The next request that carries its token is ' +
+      'refused with a 404. The link itself is kept on the record, so the ' +
+      'hand that made it and the hand that took it back are both in the ' +
+      'audit log.\n\n' +
+      'Only the author of the article or a curator may revoke one. Requires ' +
+      'one of the roles `admin`, `editor` or `developer`.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: "The article's id, or its slug.",
+    type: String,
+    example: 'connection-pool-exhausted',
+  })
+  @ApiParam({
+    name: 'linkId',
+    description: "The link's id.",
+    type: String,
+    format: 'uuid',
+    example: '6f1d2c3b-4a59-4e6f-8b7c-9d0e1f2a3b4c',
+  })
+  @ApiOkResponse({ description: 'The link was revoked.', type: OkDto })
+  @BadRequestResponse('The link id was not a uuid, or the article is not one a link may be made for.')
+  @ForbiddenResponse(
+    'The role on the request is not one of `admin`, `editor` or `developer`, or the caller is neither the author nor an editor.',
+  )
+  @NotFoundResponse('No article with that id or slug is visible to the caller, or no live link with that id on it.')
+  @UnauthorizedResponse()
+  @TooManyRequestsResponse()
+  @InternalServerErrorResponse()
+  @Roles('admin', 'editor', 'developer')
+  @Throttle({
+    default: throttleLimit('articleWrite'),
+  })
+  async revokeShareLink(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('linkId', new ParseUUIDPipe()) linkId: string,
+  ) {
+    await this.articles.revokeShareLink(user, id, linkId);
+    return { ok: true };
   }
 
   /**

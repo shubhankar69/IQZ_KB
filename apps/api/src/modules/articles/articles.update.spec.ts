@@ -94,6 +94,7 @@ function build() {
     {} as never,
     { recordSafely } as never,
     { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() } as never,
+    { idForCurrentToken: async () => null } as never,
   );
 
   return { service, update, replace, setForArticle, snapshot, recordSafely };

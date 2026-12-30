@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import {
   canContribute,
@@ -14,11 +14,12 @@ import { useSession } from '../lib/auth';
 import { useArticle, useRelated, useRevisions } from '../lib/queries/use-article';
 import { useComments, useVerification } from '../lib/queries/use-feedback';
 import { useRecordView } from '../lib/queries/use-view';
+import { setShareToken } from '../lib/share-token';
 import { clientName, projectName, useProjects } from '../lib/queries/use-taxonomy';
 import { daysSince, formatDate } from '../lib/format';
 import { useIsReading, useReadingMode } from '../lib/reading-mode';
 import { cn } from '../lib/cn';
-import { errorMessage } from '../lib/errors';
+import { errorMessage, isNotFound } from '../lib/errors';
 import { EmptyState, NotFoundPanel } from '../components/EmptyState';
 import { RestrictedNotice } from '../components/RestrictedNotice';
 import { Button } from '../components/ui/button';
@@ -29,6 +30,7 @@ import { ArticleHeader } from '../components/article/ArticleHeader';
 import { ArticleSidebar } from '../components/article/ArticleSidebar';
 import { CommentsPanel } from '../components/article/CommentsPanel';
 import { ReadingModeToggle } from '../components/article/ReadingModeToggle';
+import { ShareLinkPanel } from '../components/article/ShareLinkPanel';
 import { RelatedArticles } from '../components/article/RelatedArticles';
 import { VerificationPanel } from '../components/article/VerificationPanel';
 
@@ -43,6 +45,22 @@ export function ArticlePage() {
   const { slug = '' } = useParams();
   const { user, clients } = useSession();
   const location = useLocation();
+
+  /**
+   * The share link this page was opened with, if it was.
+   *
+   * The token is in the URL because a link has to be a link: something a
+   * person can be sent. It is handed to the HTTP client for as long as
+   * this page is open, so that every request the page makes for the
+   * article carries it, and taken back when the reader leaves.
+   */
+  const [searchParams] = useSearchParams();
+  const shareToken = searchParams.get('share') ?? undefined;
+
+  useEffect(() => {
+    setShareToken(shareToken);
+    return () => setShareToken(undefined);
+  }, [shareToken]);
 
   /**
    * Whether this article is being read rather than administered.
@@ -90,7 +108,7 @@ export function ArticlePage() {
    */
   const [pendingOutcome, setPendingOutcome] = useState<VerificationOutcome | null>(null);
 
-  const article = useArticle(slug, revealed);
+  const article = useArticle(slug, revealed, shareToken !== undefined);
 
   /**
    * Whether this article is still a draft.
@@ -175,6 +193,32 @@ export function ArticlePage() {
    * were reading a minute ago.
    */
   if (article.isError) {
+    /**
+     * A link that has been revoked.
+     *
+     * The reader arrived by a share link and the article is not there
+     * any more. The likeliest reason is that the link was revoked, and
+     * saying so is the difference between a reader who knows the link
+     * was withdrawn and a reader who thinks the article was deleted.
+     *
+     * It is not the only reason: the article itself may have been
+     * deleted, or archived. So the message says the link no longer
+     * works, which is true either way, rather than guessing.
+     */
+    if (shareToken && isNotFound(article.error)) {
+      return (
+        <EmptyState
+          title="This link no longer works"
+          description="The article cannot be opened through this share link any more. It may have been revoked, or the article may have been deleted."
+          action={
+            <Link to="/">
+              <Button>Back to search</Button>
+            </Link>
+          }
+        />
+      );
+    }
+
     return (
       <EmptyState
         title="The article could not be loaded"
@@ -224,6 +268,18 @@ export function ArticlePage() {
    * API enforces and the page cannot offer what the API will refuse.
    */
   const canVerify = canWrite && canVerifyFix(user?.role, user?.id, data.authorId);
+
+  /**
+   * Whether this reader may hand the article to somebody else.
+   *
+   * The same people who may edit it, and only for a `secret` article
+   * that is in the knowledge base: a link to a draft or to an archived
+   * article would be a way round a decision somebody made.
+   */
+  const canShare =
+    canEdit &&
+    data.classification === 'secret' &&
+    (data.status === 'published' || data.status === 'outdated');
 
   const client = clientName(clients, data.clientId);
   const project = projectName(projects.data, data.projectId);
@@ -275,6 +331,23 @@ export function ArticlePage() {
           className="mb-4 rounded-card border border-warning/40 bg-warning/5 px-4 py-3 text-xs text-foreground"
         >
           {notice}
+        </div>
+      )}
+
+      {/*
+        The reader who arrived by a share link.
+
+        They are reading an article they may not be able to reach on their
+        own, so the page says why it is in front of them, and says what
+        the link does and does not do.
+      */}
+      {shareToken && (
+        <div
+          data-print="hide"
+          className="mb-4 rounded-card border border-border bg-surface px-4 py-2.5 text-xs text-muted-foreground"
+        >
+          You opened this article with a share link. The link opens this article only, and its
+          body stays hidden until you reveal it.
         </div>
       )}
 
@@ -378,6 +451,8 @@ export function ArticlePage() {
               canCurate={mayCurate}
               canDelete={canDelete}
             />
+
+            {canShare && <ShareLinkPanel article={data} clientName={client} />}
 
             <ArticleSidebar
               key={data.id}

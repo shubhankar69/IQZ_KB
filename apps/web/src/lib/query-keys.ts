@@ -58,6 +58,9 @@ export const queryKeys = {
   /** The version history of an article. */
   revisions: (slug: string): QueryKey => ['revisions', slug],
 
+  /** The share links of an article that still work. */
+  shareLinks: (articleId: string): QueryKey => ['share-links', articleId],
+
   /**
    * The articles related to an article.
    *

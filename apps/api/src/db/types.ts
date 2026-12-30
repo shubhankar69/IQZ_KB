@@ -262,6 +262,21 @@ interface ArticleViewRow extends AuditColumns {
 }
 
 /**
+ * A share link for a secret article.
+ *
+ * The row is the link's authority minus the token: the token itself is
+ * never stored, only its SHA-256, so a read of this table does not hand
+ * anybody a working link. A revoked link is a soft-deleted row, the same
+ * shape a revoked grant has.
+ */
+interface ArticleShareLinkRow extends AuditColumns {
+  id: Generated<string>;
+  article_id: string;
+  /** SHA-256 of the token, in hex. */
+  token_hash: string;
+}
+
+/**
  * The audit log.
  *
  * The one table that does not carry the audit columns: a log row is an
@@ -297,6 +312,7 @@ export interface Database {
   search_queries: SearchQueryRow;
   article_impressions: ImpressionRow;
   article_views: ArticleViewRow;
+  article_share_links: ArticleShareLinkRow;
   audit_log: AuditLogRow;
 }
 
@@ -309,6 +325,7 @@ export type UserSelect = Selectable<UserRow>;
 export type ClientSelect = Selectable<ClientRow>;
 export type ProjectSelect = Selectable<ProjectRow>;
 export type ArticleSelect = Selectable<ArticleRow>;
+export type ArticleShareLinkSelect = Selectable<ArticleShareLinkRow>;
 export type AttachmentSelect = Selectable<AttachmentRow>;
 export type CommentSelect = Selectable<CommentRow>;
 export type TagSelect = Selectable<TagRow>;

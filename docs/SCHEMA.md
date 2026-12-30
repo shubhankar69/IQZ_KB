@@ -520,6 +520,44 @@ article is not necessarily allowed to write to one, and the count is not a
 change to the article. The API answers "noted" and writes the view
 afterwards, so the counting is not in the reader's way.
 
+### `article_share_links`
+
+A link that opens one `secret` article to whoever holds it.
+
+A `secret` article is not discoverable by anybody but its author and the
+curators, and since migration 031 it is not readable by a developer with
+no grant on its client. A share link is how the author hands it to
+somebody who needs it: any signed-in colleague who holds a live link can
+open that one article, whatever their access to its client.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | `uuid` | PK |
+| `article_id` | `uuid` | → `articles.id`, `ON DELETE CASCADE` |
+| `token_hash` | `text` | SHA-256 of the token, hex. Unique. The token itself is never stored, so a read of this table hands nobody a working link |
+| `created_at` | `timestamptz` | When the link was made |
+| `created_by` | `uuid` | → `users.id`. Who made it |
+| `updated_at` | `timestamptz` | When it was last changed |
+| `updated_by` | `uuid` | → `users.id`. Who changed it |
+| `deleted_at` | `timestamptz` | When it was revoked. `NULL` while it still works |
+| `deleted_by` | `uuid` | → `users.id`. Who revoked it |
+
+A revoked link is a soft-deleted row, the same shape a revoked grant has,
+and there is no delete policy on the table: a link is revoked and never
+removed, so the hand that made one and the hand that took it back are
+both on the record. It is not in the list of links, because it no longer
+does anything.
+
+Revoking a link removes the link's authority and nothing else. A reader
+who already holds a grant on the article's client can open the article
+with or without the link, and content that was already read cannot be
+taken back.
+
+Only the author of the article and the curators may read, create or
+revoke the rows. The token in a request is hashed by the API and set as
+`app.share_token_hash` beside `app.user_id`, and `articles_select` asks
+`app_shared_article_ids()` which article, if any, that hash names.
+
 ### `audit_log`
 
 | Column | Type | Notes |
@@ -594,6 +632,8 @@ bypass RLS without recursing.
 | `app_is_admin()` | `boolean` |
 | `app_granted_client_ids()` | `uuid[]`: the client ids the user may see |
 | `app_can_write()` | `boolean`: role is `admin`, `editor`, or `developer` |
+| `app_shared_article_ids()` | `uuid[]`: the articles the request's share token names, or an empty array |
+| `app_current_share_link_id()` | `uuid`: the id of the link the request's share token belongs to, or `NULL` |
 
 ### How the current user reaches a policy
 
@@ -607,6 +647,11 @@ The `true` makes it transaction-local, so it evaporates afterwards and a
 pooled connection never carries one user's identity into another user's
 query. Every application query goes through `withUser()` in
 `apps/api/src/db/database.ts`.
+
+A request that carries a share link's token sets a second setting the same
+way, `app.share_token_hash`, to the hash of the token. An unset setting and
+an empty one both mean "no token", so a request without a link is exactly
+what it was before share links existed.
 
 ### The core policy: `articles`
 
@@ -628,6 +673,7 @@ CREATE POLICY articles_select ON articles FOR SELECT
           SELECT p.id FROM projects p
           WHERE p.client_id = ANY (app_granted_client_ids())
         )
+        OR id = ANY (app_shared_article_ids())
       )
     )
   );
@@ -642,6 +688,10 @@ client, and to the curators. An article that belongs to no client is visible
 to every signed-in developer, because there is no client to be granted. What
 stays private is a draft: its author and the curators see it, nobody else
 does.
+
+The last arm is the share link. It sits inside the published-and-outdated
+branch, so a token opens one article and nothing else, and opens nothing at
+all once the article is a draft or archived, whatever the link's row says.
 
 The write policies are split by command (`INSERT`, `UPDATE`, `DELETE`) rather
 than one `FOR ALL`. A `FOR ALL` policy applies to `SELECT` as well, and

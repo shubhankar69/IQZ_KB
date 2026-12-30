@@ -2444,7 +2444,7 @@
     },
     "/articles/{idOrSlug}": {
       "get": {
-        "description": "One article, by its id or by its slug. The body of a `secret` article comes back empty unless the caller asks for it to be revealed, and the reveal is written to the audit log.",
+        "description": "One article, by its id or by its slug. The body of a `secret` article comes back empty unless the caller asks for it to be revealed, and the reveal is written to the audit log.\n\nA caller who holds a share link for a `secret` article may read it with the link's token, whatever their access to its client. The token travels in the `X-Share-Token` header, not in the URL, and it opens that one article and nothing else.",
         "operationId": "ArticlesController_get",
         "parameters": [
           {
@@ -2468,6 +2468,16 @@
                 "false"
               ],
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Share-Token",
+            "in": "header",
+            "description": "The token of a share link for this article. Any signed-in caller who holds a live token may read the article it names.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "example": "qjK8vN2pXw7rT4mY9cB1fH3gD5sA6kL8zP0eU2iO4wR6"
             }
           }
         ],
@@ -3459,6 +3469,305 @@
           }
         ],
         "summary": "Check whether an article has been written already",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/articles/{id}/share-links": {
+      "get": {
+        "description": "The links of this article that still work, newest first. A revoked link is not in the list: it no longer does anything, and it is on the audit record. Only the author of the article or a curator may see them.\n\nA link's token is not in the answer. It is returned once, when the link is created, so a link that has been lost is replaced rather than recovered.",
+        "operationId": "ArticlesController_listShareLinks",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The article's id, or its slug.",
+            "schema": {
+              "example": "connection-pool-exhausted",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The links that still work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShareLinkDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The article is not one a link may be made for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is neither the author of the article nor an editor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No article with that id or slug is visible to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List an article's share links",
+        "tags": [
+          "articles"
+        ]
+      },
+      "post": {
+        "description": "Create a link that lets any signed-in colleague who holds it open this article, whatever their access to its client. The body is still withheld until the reader reveals it, and a reveal through a link records the link it came through.\n\nOnly a `secret` article that is published or outdated can be shared, and only by its author or a curator. Requires one of the roles `admin`, `editor` or `developer`.\n\nThe token is in the answer to this call and in no other: create another link rather than asking for this one again.",
+        "operationId": "ArticlesController_createShareLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The article's id, or its slug.",
+            "schema": {
+              "example": "connection-pool-exhausted",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The link, with the token to put in its URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedShareLinkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The article is not `secret`, or it is not published or outdated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role on the request is not one of `admin`, `editor` or `developer`, or the caller is neither the author nor an editor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No article with that id or slug is visible to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit was reached. The answer carries a `Retry-After` header with the number of seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a share link for a secret article",
+        "tags": [
+          "articles"
+        ]
+      }
+    },
+    "/articles/{id}/share-links/{linkId}": {
+      "delete": {
+        "description": "Stop a link working. The next request that carries its token is refused with a 404. The link itself is kept on the record, so the hand that made it and the hand that took it back are both in the audit log.\n\nOnly the author of the article or a curator may revoke one. Requires one of the roles `admin`, `editor` or `developer`.",
+        "operationId": "ArticlesController_revokeShareLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The article's id, or its slug.",
+            "schema": {
+              "example": "connection-pool-exhausted",
+              "type": "string"
+            }
+          },
+          {
+            "name": "linkId",
+            "required": true,
+            "in": "path",
+            "description": "The link's id.",
+            "schema": {
+              "format": "uuid",
+              "example": "6f1d2c3b-4a59-4e6f-8b7c-9d0e1f2a3b4c",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link was revoked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The link id was not a uuid, or the article is not one a link may be made for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role on the request is not one of `admin`, `editor` or `developer`, or the caller is neither the author nor an editor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No article with that id or slug is visible to the caller, or no live link with that id on it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The rate limit was reached. The answer carries a `Retry-After` header with the number of seconds to wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a share link",
         "tags": [
           "articles"
         ]
@@ -5636,6 +5945,8 @@
                 "article.restore",
                 "article.delete",
                 "article.reveal",
+                "article.share_link_created",
+                "article.share_link_revoked",
                 "article.escalate",
                 "client.create",
                 "client.update",
@@ -7725,6 +8036,62 @@
         },
         "required": [
           "title"
+        ]
+      },
+      "ShareLinkDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The link's id. A link is revoked by this id.",
+            "example": "6f1d2c3b-4a59-4e6f-8b7c-9d0e1f2a3b4c"
+          },
+          "articleId": {
+            "type": "string",
+            "description": "The article the link opens.",
+            "example": "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the link was created.",
+            "example": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "articleId",
+          "createdAt"
+        ]
+      },
+      "CreatedShareLinkDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The link's id. A link is revoked by this id.",
+            "example": "6f1d2c3b-4a59-4e6f-8b7c-9d0e1f2a3b4c"
+          },
+          "articleId": {
+            "type": "string",
+            "description": "The article the link opens.",
+            "example": "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the link was created.",
+            "example": "2026-01-01T00:00:00.000Z"
+          },
+          "token": {
+            "type": "string",
+            "description": "The token, to be put in the link as `/articles/<slug>?share=<token>`. It is returned once and never again: the server holds only its SHA-256, so a link that has been lost is replaced rather than recovered.",
+            "example": "qjK8vN2pXw7rT4mY9cB1fH3gD5sA6kL8zP0eU2iO4wR6"
+          }
+        },
+        "required": [
+          "id",
+          "articleId",
+          "createdAt",
+          "token"
         ]
       },
       "UploadIntentDto": {

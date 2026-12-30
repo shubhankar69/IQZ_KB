@@ -606,9 +606,10 @@ Classification is a first-class, explicit field. It is a **handling** label, not
 **What the classification still does**, now that visibility follows the grants:
 
 - `client_confidential` and `secret` articles have their **excerpt redacted** wherever they are listed: a search result, a browse row, a duplicate candidate. The title stays, so the article is still findable; the symptom text is the part that would end up in a screenshot of a result page.
-- A `secret` article is **discovered** only by a curator (an admin or an editor) and by its own author. It does not turn up in a search result, a Browse row, a duplicate candidate or an article list for anybody else. It stays reachable by its id or its slug, so a curator hands one over as a link.
-- A `secret` article's body (symptom, cause, fix, code blocks) comes back blank until it is revealed. That is true of the author and of the curator as well: finding a secret article is not reading one.
-- Revealing masked content is written to `audit_log`.
+- A `secret` article is **discovered** only by a curator (an admin or an editor) and by its own author. It does not turn up in a search result, a Browse row, a duplicate candidate or an article list for anybody else. It stays reachable by its id or its slug, by a reader who has access to its client.
+- A `secret` article can be **shared by link**. Its author, an editor or an administrator creates a link for one article (migration `032_article_share_links`), and any signed-in colleague who holds the link can open that article whatever their access to its client. The link opens that one article and nothing else, it does not make the article discoverable, it works only while the article is published or outdated, and it can be revoked. The token travels in the `X-Share-Token` header, and the server keeps only its SHA-256, so a link is shown once and a lost link is replaced rather than recovered.
+- A `secret` article's body (symptom, cause, fix, code blocks) comes back blank until it is revealed. That is true of the author, of the curator and of the holder of a link: finding a secret article is not reading one.
+- Revealing masked content is written to `audit_log`, and a reveal through a link records which link it came through. Creating a link and revoking one are recorded too.
 
 So the classification protects against **accidental** exposure (a snippet in a search result, a dashboard screenshot, an export) rather than restricting who can read.
 
@@ -630,6 +631,8 @@ The four values are a ladder, and each rung does something:
 | Excerpts | `client_confidential` and `secret` excerpts are redacted in every summary: a result list, a browse row, a duplicate candidate. The title is left, so the article stays findable |
 | Body | `secret` content is masked: the body, and the code blocks extracted from it, come back blank until the article is revealed |
 | Discovery | A `secret` article is listed only for a curator (an admin or an editor) and for its own author. For everybody else it is absent from the search results, the Browse tree and its counts, the related articles, the duplicate candidates and the article list, and is reachable only by its id or its slug |
+| Share link | The author, an editor or an admin may create a link that opens one `secret` article to any signed-in colleague who holds it, whatever their access to its client. The link opens that article only, does not make it discoverable, works only while the article is published or outdated, and is revocable. The body is still withheld until the reader reveals it |
+| Revoking a link | The link stops working: the next request carrying it is refused, and it leaves the list of links. It does **not** take away an access the reader already had. A colleague who already holds a grant on the article's client can open the article with or without the link, and content they have already read cannot be taken back |
 | Attachments | Inherit the article's classification. A `secret` attachment requires an explicit, audited "reveal" to download |
 | Audit | Every reveal of `secret` content is written to `audit_log` |
 | Export / bulk | `secret` excluded from any export or bulk operation |
@@ -947,6 +950,10 @@ GET    /api/browse/articles?clientId=&projectId=&limit=&offset=
 # Articles
 GET    /api/articles                   ?status=&clientId=&projectId=&limit=&offset=
 GET    /api/articles/:idOrSlug         ?reveal=true unmasks a secret article, audited
+                                    X-Share-Token: <token> opens a shared secret article
+GET    /api/articles/:id/share-links    the links that still work, author or curator
+POST   /api/articles/:id/share-links    creates one; the token is in this answer only
+DELETE /api/articles/:id/share-links/:linkId   revokes one
 POST   /api/articles
 PATCH  /api/articles/:id
 DELETE /api/articles/:id

@@ -10,6 +10,7 @@ import { AppModule } from './app.module';
 import { APP_CONFIG } from './config/config.module';
 import { SingleQueryParamPipe } from './common/pipes/single-query-param.pipe';
 import { requestContextMiddleware } from './common/logging/request-context.middleware';
+import { runWithShareToken, SHARE_TOKEN_HEADER } from './common/share-token';
 import { describeError } from './common/logging/sanitize';
 import { MetricsService } from './common/metrics/metrics.service';
 import { buildOpenApiDocument } from './openapi';
@@ -61,6 +62,24 @@ async function bootstrap(): Promise<void> {
   const logger = await app.resolve(PinoLogger);
 
   app.use(requestContextMiddleware(logger, app.get(MetricsService)));
+
+  /**
+   * The share link's token, if the request carried one.
+   *
+   * It is read here, at the edge, so that the hash is in the request's
+   * context before anything can query. Every query the request makes
+   * then goes through `withUser`, which sets the hash beside the
+   * caller's id, and the policies decide what the token opens.
+   *
+   * A token that is not one this system made is ignored: the request
+   * runs as it would have without it.
+   */
+  app.use((request: Request, _response: Response, next: NextFunction) => {
+    const header = request.headers[SHARE_TOKEN_HEADER];
+    const token = Array.isArray(header) ? header[0] : header;
+
+    runWithShareToken(token, next);
+  });
 
   /**
    * The body parser, and what answers when it refuses a body.

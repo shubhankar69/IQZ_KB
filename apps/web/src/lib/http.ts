@@ -1,6 +1,7 @@
 import axios, { AxiosHeaders, type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from './auth-store';
 import { refreshSession } from './session';
+import { getShareToken } from './share-token';
 
 /**
  * The HTTP client.
@@ -23,6 +24,19 @@ http.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  /**
+   * The share link's token, while a shared article is open.
+   *
+   * It is a header rather than a query parameter so that it does not end
+   * up in a server's access log. The API opens one article to a request
+   * that carries it and ignores it for everything else.
+   */
+  const shareToken = getShareToken();
+  if (shareToken) {
+    config.headers.set('X-Share-Token', shareToken);
+  }
+
   return config;
 });
 

@@ -9,12 +9,20 @@ import { queryKeys } from '../query-keys';
  * The reveal flag is part of the cache key: a masked article and a
  * revealed one are different responses, and a revealed article should not
  * be served from a cache filled with masked ones.
+ *
+ * `shared` says the article is being read through a share link. Such a
+ * link can be revoked while the page is open, and the whole point of
+ * revoking one is that it stops working, so the page checks again when
+ * the reader comes back to the tab. Without it the article would sit on
+ * the screen until the reader navigated away, which is the opposite of
+ * what a revocation is for.
  */
-export function useArticle(slug: string, revealed = false) {
+export function useArticle(slug: string, revealed = false, shared = false) {
   return useQuery({
     queryKey: queryKeys.article(slug, revealed),
     queryFn: () => api.article(slug, revealed),
     enabled: Boolean(slug),
+    refetchOnWindowFocus: shared,
   });
 }
 

@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 import type { PinoLogger } from 'nestjs-pino';
 import type { AppConfig } from '../config/configuration';
 import { describeDatabaseError } from '../common/logging/sanitize';
+import { currentShareTokenHash } from '../common/share-token';
 import type { Database } from './types';
 
 export function createDatabase(config: AppConfig, logger: PinoLogger): Kysely<Database> {
@@ -43,6 +44,12 @@ export function createDatabase(config: AppConfig, logger: PinoLogger): Kysely<Da
  * this transaction and evaporates afterwards. Pooled connections therefore
  * never carry one user's identity into another user's query.
  *
+ * `app.share_token_hash` is set the same way, and only when the request
+ * carried a share link's token (migration 032). The two travel together
+ * because the policies read them together: the token admits one article
+ * to the reader the id names, and nothing else. An empty setting means
+ * no token, which is what every request without a link has always had.
+ *
  * This is the single place application queries should go through. Anything
  * that bypasses it runs without RLS.
  */
@@ -51,8 +58,12 @@ export async function withUser<T>(
   userId: string,
   fn: (trx: Transaction<Database>) => Promise<T>,
 ): Promise<T> {
+  const shareTokenHash = currentShareTokenHash() ?? '';
+
   return db.transaction().execute(async (trx) => {
-    await sql`select set_config('app.user_id', ${userId}, true)`.execute(trx);
+    await sql`select
+      set_config('app.user_id', ${userId}, true),
+      set_config('app.share_token_hash', ${shareTokenHash}, true)`.execute(trx);
     return fn(trx);
   });
 }

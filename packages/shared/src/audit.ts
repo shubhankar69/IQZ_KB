@@ -39,6 +39,16 @@ export const AUDIT_ACTIONS = [
   'article.restore',
   'article.delete',
   'article.reveal',
+  /**
+   * The share links of a secret article.
+   *
+   * A link lets somebody who could not otherwise read the article open
+   * it, so the hand that made one and the hand that took one back are
+   * both things the log has to be able to answer for. They point at the
+   * article; the link's id travels in the detail payload.
+   */
+  'article.share_link_created',
+  'article.share_link_revoked',
   'article.escalate',
   'client.create',
   'client.update',

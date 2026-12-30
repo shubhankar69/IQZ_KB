@@ -2,7 +2,9 @@ import type {
   Article,
   ArticleRevision,
   ArticleSummary,
+  CreatedShareLink,
   RelatedArticle,
+  ShareLink,
   TagSource,
 } from '@iqz-kb/shared';
 import { del, get, patch, post } from './request';
@@ -71,6 +73,29 @@ export const articleApi = {
 
   /** Removes the article permanently. The API allows the author and curators only. */
   deleteArticle: (id: string) => del<{ ok: boolean }>(`/articles/${encodeURIComponent(id)}`),
+
+  /**
+   * The share links of a secret article that still work.
+   *
+   * A link lets any signed-in colleague open the article, whatever their
+   * access to its client. The API allows the author and curators only.
+   */
+  shareLinks: (id: string) => get<ShareLink[]>(`/articles/${encodeURIComponent(id)}/share-links`),
+
+  /**
+   * A new share link, with its token.
+   *
+   * The token is in this answer and in no other, so the URL is built
+   * here and now: `${origin}/articles/${slug}?share=${token}`.
+   */
+  createShareLink: (id: string) =>
+    post<CreatedShareLink>(`/articles/${encodeURIComponent(id)}/share-links`),
+
+  /** Stops a link working. The API allows the author and curators only. */
+  revokeShareLink: (id: string, linkId: string) =>
+    del<{ ok: boolean }>(
+      `/articles/${encodeURIComponent(id)}/share-links/${encodeURIComponent(linkId)}`,
+    ),
 
   revisions: (idOrSlug: string) =>
     get<ArticleRevision[]>(`/articles/${encodeURIComponent(idOrSlug)}/revisions`),

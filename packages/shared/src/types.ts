@@ -348,6 +348,35 @@ export interface SearchResponse {
 }
 
 /** -------------------------------------------------------------------------
+ * Share links
+ * ---------------------------------------------------------------------- */
+
+/**
+ * A link that lets whoever holds it open one `secret` article.
+ *
+ * Only the links that still work are listed. A revoked link is gone
+ * from here: it is on the audit record, but a list of dead links is a
+ * list nobody reads.
+ */
+export interface ShareLink {
+  id: string;
+  articleId: string;
+  createdAt: string;
+}
+
+/**
+ * A link as it is created.
+ *
+ * The token is returned once and never again: the database holds its
+ * SHA-256, so it cannot be read back out. A link that has been lost is
+ * replaced, not recovered.
+ */
+export interface CreatedShareLink extends ShareLink {
+  /** What goes in the link's URL, as `?share=<token>`. */
+  token: string;
+}
+
+/** -------------------------------------------------------------------------
  * Feedback
  * ---------------------------------------------------------------------- */
 

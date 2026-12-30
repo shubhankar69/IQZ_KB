@@ -78,6 +78,27 @@
       "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
     },
     {
+      "table": "article_share_links",
+      "policy": "article_share_links_insert",
+      "command": "a",
+      "using_expr": "",
+      "check_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))"
+    },
+    {
+      "table": "article_share_links",
+      "policy": "article_share_links_select",
+      "command": "r",
+      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id())))))",
+      "check_expr": ""
+    },
+    {
+      "table": "article_share_links",
+      "policy": "article_share_links_update",
+      "command": "w",
+      "using_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))",
+      "check_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))"
+    },
+    {
       "table": "article_tags",
       "policy": "article_tags_delete",
       "command": "d",
@@ -151,7 +172,7 @@
       "table": "articles",
       "policy": "articles_select",
       "command": "r",
-      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (created_by = app_current_user_id()) OR ((status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) AND (((client_id IS NULL) AND (project_id IS NULL)) OR (client_id = ANY (app_granted_client_ids())) OR (project_id IN ( SELECT p.id\n   FROM projects p\n  WHERE (p.client_id = ANY (app_granted_client_ids())))))))",
+      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (created_by = app_current_user_id()) OR ((status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) AND (((client_id IS NULL) AND (project_id IS NULL)) OR (client_id = ANY (app_granted_client_ids())) OR (project_id IN ( SELECT p.id\n   FROM projects p\n  WHERE (p.client_id = ANY (app_granted_client_ids())))) OR (id = ANY (app_shared_article_ids())))))",
       "check_expr": ""
     },
     {
@@ -693,6 +714,60 @@
     },
     {
       "table_name": "article_revisions",
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "article_id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "deleted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "deleted_by",
+      "data_type": "uuid",
+      "is_nullable": "YES"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "token_hash",
+      "data_type": "text",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_share_links",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO"
+    },
+    {
+      "table_name": "article_share_links",
       "column_name": "updated_by",
       "data_type": "uuid",
       "is_nullable": "YES"
@@ -1867,6 +1942,10 @@
     },
     {
       "table": "article_revisions",
+      "rls_enabled": true
+    },
+    {
+      "table": "article_share_links",
       "rls_enabled": true
     },
     {
