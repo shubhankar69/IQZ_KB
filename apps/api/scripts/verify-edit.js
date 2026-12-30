@@ -203,10 +203,15 @@ async function main() {
 
   /**
    * The target has to be one this user may edit: their own article, or an
-   * editor/admin for anyone's. The list endpoint returns summaries, which
-   * carry no author, so each candidate is opened in full to find the one
-   * this user wrote: a published article of their own is the exact case
-   * the editor was added for.
+   * editor/admin for anyone's. The list endpoint returns summaries, and a
+   * summary names its author, so the candidates are narrowed on the list
+   * and only the one that is opened in full.
+   *
+   * It used to open every candidate one by one, on the belief that a
+   * summary carries no author. It does. On a knowledge base of any size
+   * that was a thousand requests to find an article, which is a thousand
+   * requests past the route's rate limit: the script was refused by the
+   * throttle before it reached the article it was checking.
    */
   let article = null;
 
@@ -220,9 +225,13 @@ async function main() {
     const published = await candidates('published');
     const drafts = await candidates('draft');
 
-    for (const candidate of [...published, ...drafts]) {
+    const mine = [...published, ...drafts].filter(
+      (candidate) => candidate.authorId === me.body.user.id,
+    );
+
+    for (const candidate of mine) {
       const full = await call(token, 'GET', `/api/articles/${candidate.slug}`);
-      if (full.status === 200 && full.body.authorId === me.body.user.id) {
+      if (full.status === 200) {
         article = full.body;
         break;
       }

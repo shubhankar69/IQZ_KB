@@ -11,14 +11,19 @@
 const path = require('path');
 
 /**
- * Playwright.
+ * The Playwright that can actually run a browser.
  *
- * It is not a dependency of the project: it is a development tool, and
- * it is wherever the machine happens to keep it. The package is looked
- * for in the project first and then in the places npm keeps a package
- * it was run through without saving it.
+ * Playwright is not a dependency of the project: it is a development
+ * tool, and it is wherever the machine happens to keep it. The package
+ * is looked for in the project first and then in the places npm keeps a
+ * package it was run through without saving it.
+ *
+ * A copy that resolves is not the same as a copy that can launch: each
+ * Playwright wants the build of the browser it was published with, and
+ * the machine may have another build. So each copy is asked to open a
+ * browser, and the first one that can is the one used.
  */
-function loadPlaywright() {
+async function usablePlaywright() {
   const candidates = [
     'playwright',
     'playwright-core',
@@ -26,31 +31,47 @@ function loadPlaywright() {
       process.env.LOCALAPPDATA ?? '',
       'npm-cache/_npx/705bc6b22212b352/node_modules/playwright',
     ),
+    path.join(
+      process.env.LOCALAPPDATA ?? '',
+      'npm-cache/_npx/e41f203b7505f1fb/node_modules/playwright',
+    ),
   ];
 
   for (const candidate of candidates) {
+    let playwright;
+
     try {
-      return require(candidate);
+      playwright = require(candidate);
     } catch {
-      // The next one.
+      continue;
+    }
+
+    try {
+      const browser = await playwright.chromium.launch();
+      await browser.close();
+      return playwright;
+    } catch {
+      // This copy cannot open a browser. The next one.
     }
   }
 
   return undefined;
 }
 
-const playwright = loadPlaywright();
-
-if (!playwright) {
-  console.log('Playwright is not installed, so the Swagger UI cannot be checked in a browser.');
-  process.exit(0);
-}
-
-const { chromium } = playwright;
-
 const BASE = process.env.SWAGGER_URL ?? 'http://localhost:3000/api/docs';
 
 (async () => {
+  const playwright = await usablePlaywright();
+
+  if (!playwright) {
+    console.log(
+      'No Playwright on this machine can open a browser, so the Swagger UI cannot be checked.',
+    );
+    process.exit(0);
+  }
+
+  const { chromium } = playwright;
+
   const browser = await chromium.launch();
   const page = await browser.newPage();
 

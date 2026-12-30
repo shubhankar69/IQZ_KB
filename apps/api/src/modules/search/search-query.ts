@@ -144,7 +144,7 @@ function matchedCte(
    *
    * The body of a secret article is withheld from whoever finds it, so
    * finding one is not reading one. The excerpt is redacted in the
-   * result as well, which is what the mapping above does with it.
+   * result as well, which is what the result mapping does with it.
    */
   if (!seesEverySecret(reader)) {
     conditions.push(secretScopeSql(reader, 'a'));

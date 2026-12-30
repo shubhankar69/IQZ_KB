@@ -25,6 +25,7 @@
     "verify:logout": "node scripts/verify-logout.js",
     "verify:edit": "node scripts/verify-edit.js",
     "verify:related": "node scripts/verify-related.js",
+    "verify:secret-visibility": "node scripts/verify-secret-visibility.js",
     "verify:delete": "node scripts/verify-delete.js",
     "verify:views": "node scripts/verify-views.js",
     "check:schema": "node scripts/schema-policy.js check",
