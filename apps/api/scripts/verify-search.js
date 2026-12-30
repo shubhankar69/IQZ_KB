@@ -92,9 +92,16 @@ const SEARCH_SQL = `
 async function main() {
   const app = new Client({ connectionString: process.env.DATABASE_URL });
   const identity = new Client({ connectionString: process.env.IDENTITY_DATABASE_URL });
+  /**
+   * The superuser, for counting what each reader ought to see. The
+   * identity role bypasses RLS but is granted on the three identity
+   * tables only, so it cannot read `articles`.
+   */
+  const privileged = new Client({ connectionString: process.env.DATABASE_MIGRATION_URL });
 
   await app.connect();
   await identity.connect();
+  await privileged.connect();
 
   try {
     const who = await app.query('SELECT current_user');
@@ -181,10 +188,18 @@ async function main() {
     );
 
     // ---- 5. Visibility -------------------------------------------------
-    // Every signed-in developer sees every published article. What is still
-    // private is a draft: it is visible to its author and to curators.
+    // A developer reads the articles of the clients they are granted, the
+    // articles that belong to no client at all, and their own (migration
+    // 031). What is still private is a draft: it is visible to its author
+    // and to curators.
     console.log('\n── 5. Visibility ──');
 
+    /**
+     * Two readers who are developers. A curator (an admin or an editor)
+     * reads everything whatever the grants say, and the seed user the
+     * searches above ran as is an admin, so neither of them says anything
+     * about the grants. One of the two holds a grant and one holds none.
+     */
     const probe = await identity.query(`
       INSERT INTO users (keycloak_sub, email, display_name, role)
       VALUES ('probe-nogrants', 'probe@example.invalid', 'Probe', 'developer')
@@ -193,29 +208,88 @@ async function main() {
     `);
     const probeId = probe.rows[0].id;
 
+    const granted = await identity.query(`
+      SELECT u.id
+        FROM users u
+       WHERE u.role = 'developer'
+         AND u.deleted_at IS NULL
+         AND EXISTS (
+           SELECT 1 FROM user_client_access g
+            WHERE g.user_id = u.id AND g.deleted_at IS NULL
+         )
+       ORDER BY u.email
+       LIMIT 1
+    `);
+    if (granted.rows.length === 0) {
+      throw new Error('No developer with a client grant: run `npm run db:seed` first.');
+    }
+    const grantedId = granted.rows[0].id;
+
     await app.query(`SELECT set_config('app.user_id', $1, true)`, [probeId]);
     const probeRows = await app.query(
-      `SELECT count(*)::int AS n FROM articles WHERE status = 'published'`,
+      `SELECT count(*)::int AS n FROM articles
+        WHERE status = 'published' AND deleted_at IS NULL`,
     );
     console.log(
-      `  user with NO client grants sees ${probeRows.rows[0].n} published articles`,
+      `  developer with NO client grants sees ${probeRows.rows[0].n} published articles`,
     );
 
-    await app.query(`SELECT set_config('app.user_id', $1, true)`, [userId]);
+    await app.query(`SELECT set_config('app.user_id', $1, true)`, [grantedId]);
     const grantRows = await app.query(
-      `SELECT count(*)::int AS n FROM articles WHERE status = 'published'`,
+      `SELECT count(*)::int AS n FROM articles
+        WHERE status = 'published' AND deleted_at IS NULL`,
     );
     console.log(
-      `  user WITH client grants sees ${grantRows.rows[0].n} published articles`,
+      `  developer WITH client grants sees ${grantRows.rows[0].n} published articles`,
     );
 
-    if (probeRows.rows[0].n !== grantRows.rows[0].n) {
+    /**
+     * What each of the two ought to see, counted as the superuser: the
+     * articles that belong to no client, the articles of the clients the
+     * user is granted, and the user's own.
+     */
+    const visibleTo = async (id) => {
+      const result = await privileged.query(
+        `SELECT count(*)::int AS n
+           FROM articles a
+          WHERE a.status = 'published'
+            AND a.deleted_at IS NULL
+            AND (
+              a.created_by = $1
+              OR (a.client_id IS NULL AND a.project_id IS NULL)
+              OR a.client_id IN (
+                SELECT client_id FROM user_client_access
+                 WHERE user_id = $1 AND deleted_at IS NULL
+              )
+              OR a.project_id IN (
+                SELECT p.id FROM projects p
+                JOIN user_client_access g ON g.client_id = p.client_id
+                 WHERE g.user_id = $1 AND g.deleted_at IS NULL
+              )
+            )`,
+        [id],
+      );
+
+      return result.rows[0].n;
+    };
+
+    const probeExpected = await visibleTo(probeId);
+    const grantExpected = await visibleTo(grantedId);
+
+    if (probeRows.rows[0].n !== probeExpected) {
       console.log(
-        '  ✗ Visibility is still gated on client access. Everyone should see every published article.',
+        '  ✗ A developer with no grants should see only the articles that belong to no client, and their own.',
+      );
+      process.exitCode = 1;
+    } else if (grantRows.rows[0].n !== grantExpected) {
+      console.log(
+        "  ✗ A developer with grants should see those clients' articles, the ones that belong to no client, and their own.",
       );
       process.exitCode = 1;
     } else {
-      console.log('  ✓ Visibility is open: every published article is visible to everyone.');
+      console.log(
+        "  ✓ Visibility is scoped to the grants: a client's articles are visible to the developers granted that client.",
+      );
     }
 
     await identity.query('DELETE FROM users WHERE keycloak_sub = $1', [
@@ -226,6 +300,7 @@ async function main() {
   } finally {
     await app.end();
     await identity.end();
+    await privileged.end();
   }
 }
 

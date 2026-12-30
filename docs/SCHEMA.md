@@ -191,7 +191,7 @@ The knowledge base entry. This is the hot table.
 | `solution_md` | `text` | The fix, as markdown |
 | `code_text` | `text` | Every code block concatenated. Feeds the `code_tsv` vector |
 | `classification` | `data_classification` | Default `client_internal` |
-| `client_id` | `uuid` | → `clients.id`, `ON DELETE CASCADE`. Attribution, not access control. `NULL` for cross-client articles |
+| `client_id` | `uuid` | → `clients.id`, `ON DELETE CASCADE`. Decides who may read the article: the developers granted the client, and curators. `NULL` for cross-client articles, which every signed-in developer may read |
 | `project_id` | `uuid` | → `projects.id`, `ON DELETE CASCADE`. Attribution. `NULL` for articles not tied to a project |
 | `version_scope` | `text` | Comma separated, e.g. `Spring Boot 3.2.x, Hibernate 6.4`. Drives the staleness hint |
 | `status` | `article_status` | Default `draft` |
@@ -232,7 +232,7 @@ no longer writes them.
 
 #### The attribution rule
 
-The only constraint left is coherence: a project belongs to a client, so an article naming a project must also name its client. Everything else about an article is visible to every signed-in developer.
+The only constraint left is coherence: a project belongs to a client, so an article naming a project must also name its client. Whether a reader may see the article is decided by its client and the reader's grants, not by a constraint.
 
 #### Generated search columns
 
@@ -614,11 +614,21 @@ query. Every application query goes through `withUser()` in
 CREATE POLICY articles_select ON articles FOR SELECT
   USING (
     app_is_admin()
-    OR status = ANY (ARRAY['published', 'outdated'])
-    OR created_by = app_current_user_id()
     OR EXISTS (
       SELECT 1 FROM users u
       WHERE u.id = app_current_user_id() AND u.role IN ('admin', 'editor')
+    )
+    OR created_by = app_current_user_id()
+    OR (
+      status = ANY (ARRAY['published', 'outdated'])
+      AND (
+        (client_id IS NULL AND project_id IS NULL)
+        OR client_id = ANY (app_granted_client_ids())
+        OR project_id IN (
+          SELECT p.id FROM projects p
+          WHERE p.client_id = ANY (app_granted_client_ids())
+        )
+      )
     )
   );
 
@@ -627,8 +637,10 @@ CREATE POLICY articles_update ON articles FOR UPDATE
   WITH CHECK (app_can_write() AND (deleted_at IS NULL OR deleted_by = app_current_user_id()));
 ```
 
-Every published or outdated article is visible to every signed-in developer.
-What stays private is a draft: its author and the curators see it, nobody else
+A published or outdated article is visible to the developers granted its
+client, and to the curators. An article that belongs to no client is visible
+to every signed-in developer, because there is no client to be granted. What
+stays private is a draft: its author and the curators see it, nobody else
 does.
 
 The write policies are split by command (`INSERT`, `UPDATE`, `DELETE`) rather
@@ -666,7 +678,8 @@ A reader sees their own views; an administrator sees everybody's.
 
 `tags`, `tag_aliases` and `tag_similarity_ignores` are readable by
 everyone. Writes require `admin` or `editor`. `clients` and `projects` are
-visible only if the user holds a grant on the client; admins see all.
+visible only if the user holds a grant on the client; admins and editors see
+all.
 
 ---
 

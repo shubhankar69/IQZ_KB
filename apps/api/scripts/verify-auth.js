@@ -255,44 +255,42 @@ async function checkUser(spec) {
   }
 
   // ---- 6. Visibility ---------------------------------------------------
-  // Every published article is visible to every signed-in developer.
-  //
-  // This used to assert client isolation: a user in one client group must
-  // not see another client's articles. That stopped being true when the
-  // `scope` column was dropped: IQZ developers already hold every client's
-  // code, so gating the knowledge base on client access added friction
-  // without adding protection. The client filter is now attribution, and a
-  // grant does not change what a developer can read.
+  // A developer reads the articles of the clients they are granted, the
+  // articles that belong to no client at all, and their own (migration
+  // 031). A client the caller has no grant for is not in the list, and its
+  // articles are not readable.
   //
   // What is worth asserting is that the filter itself works: asking for
   // one client's articles returns that client's articles, and only theirs.
+  // The client is the first one in the caller's own list, because that is
+  // the only kind the caller is allowed to ask about.
   const list = await apiGet(token, '/api/clients');
-  const globexClient = (list.body ?? []).find((c) => c.slug === 'globex');
+  const ownClient = (list.body ?? [])[0];
 
-  if (globexClient) {
-    const scoped = await apiGet(token, `/api/articles?clientId=${globexClient.id}`);
+  if (ownClient) {
+    const scoped = await apiGet(token, `/api/articles?clientId=${ownClient.id}`);
     const visible = Array.isArray(scoped.body) ? scoped.body.length : 0;
     // Every article in the response must belong to the client that was
-    // asked for. Whether the caller holds a grant for it is irrelevant.
-    const allBelongToGlobex =
+    // asked for.
+    const allBelongToTheClient =
       Array.isArray(scoped.body) &&
-      scoped.body.every((article) => article.clientId === globexClient.id);
+      scoped.body.every((article) => article.clientId === ownClient.id);
 
     console.log(
-      `\n  GET /api/articles?clientId=<globex> → ${scoped.status}, ${visible} visible`,
+      `\n  GET /api/articles?clientId=<${ownClient.slug}> → ${scoped.status}, ${visible} visible`,
     );
 
     if (scoped.status !== 200) {
       console.log('  ✗ The client filter did not return a list of articles.');
       process.exitCode = 1;
-    } else if (visible > 0 && !allBelongToGlobex) {
+    } else if (visible > 0 && !allBelongToTheClient) {
       console.log('  ✗ The client filter returned articles from another client.');
       process.exitCode = 1;
     } else {
       console.log('  ✓ The client filter returns only that client\'s articles.');
     }
   } else {
-    console.log('\n  (no globex client in the list: nothing to test)');
+    console.log('\n  (the caller has no client in the list: nothing to test)');
   }
 
   return { clientNames };

@@ -48,7 +48,7 @@ IQZ KB is an internal developer knowledge base for IQZ. Developers working acros
 | Compute | Cloud Run (web + api + keycloak) |
 | Infra as code | Terraform (google provider) |
 | Publish workflow | **Direct publish**, no review queue |
-| Data isolation | Shared DB + role-based access. Every published article is visible to every signed-in developer; `client`/`project` are attribution, and `classification` is a handling label |
+| Data isolation | Shared DB + role-based access. A developer reads the published articles of the clients they are granted; `client`/`project` decide that, and `classification` is a handling label |
 | Artifacts | Inline code blocks + attached files |
 | Git integration | **Not included** |
 | AI | **Not included** in v1 |
@@ -77,9 +77,9 @@ Roles originate in Keycloak and arrive in the OIDC token claims. The API maps th
 
 Every article carries a **classification**: how sensitive it is, and therefore how it should be surfaced.
 
-**Visibility is open.** Every signed-in IQZ developer can read every published article. That is a deliberate decision: IQZ developers already have access to every client's code, so gating the knowledge base on client access added friction without adding protection. Drafts remain private to their author and to curators.
+**Visibility follows the grants.** A developer reads the published articles of the clients they have been granted, and the articles that belong to no client at all. Curators (`editor`, `admin`) read everything, and a draft stays private to its author and to curators.
 
-Articles also record `client_id` and `project_id` (**attribution**, not access control). They say where an issue came from and drive the Browse grouping.
+Articles also record `client_id` and `project_id`. They say where an issue came from, drive the Browse grouping, and decide who may read the article.
 
 **Classification**: see §7.
 
@@ -91,19 +91,26 @@ What replaced it is a set of rules about what is visible, and the rules are simp
 
 | What | Visible to |
 |---|---|
-| Published and outdated articles | Every signed-in IQZ developer |
-| Draft articles | Their author, and curators (`editor`, `admin`) |
-| Clients | Every signed-in IQZ developer |
-| Projects | Every signed-in IQZ developer |
+| Published and outdated articles | The developers granted the article's client, and curators (`editor`, `admin`) |
+| Published and outdated articles that belong to no client | Every signed-in IQZ developer |
+| Draft articles | Their author, and curators |
+| Clients | The developers granted the client, and curators |
+| Projects | The developers granted the project's client, and curators |
 
-The client and project catalogue is open, because it is attribution rather than audience: an article names the client it came from, and that name is on every article the reader can already read. Hiding the catalogue from a reader who can read the articles is what made the search facet and the browse tree describe a smaller corpus than the reader could actually see.
+The client and project catalogue is scoped with the articles, because the two have to agree. Migration `030_clients_and_projects_are_open` opened the catalogue on the argument that an article names the client it came from, so the row that names the client cannot be hidden from a reader who can read the article. The argument holds in both directions: a reader who cannot read a client's articles has no use for the client's name, and a search facet or a browse tree built from the grants describes exactly the corpus that reader can see.
 
-Client grants still live in `user_client_access`, and they still mean something: they decide who may create and edit the projects of a client. A Keycloak group named `client-acme` grants the client whose slug is `acme`; the grants are reconciled on every sign-in: those sourced from Keycloak are replaced wholesale, so revoking the group revokes the grant at the next sign-in. Grants made by hand in the admin console are left alone by that reconciliation.
+Client grants live in `user_client_access`. They decide what a developer may read, and who may create and edit the projects of a client. A Keycloak group named `client-acme` grants the client whose slug is `acme`; the grants are reconciled on every sign-in: those sourced from Keycloak are replaced wholesale, so revoking the group revokes the grant at the next sign-in. Grants made by hand in the admin console are left alone by that reconciliation.
+
+#### The years it was open, and why that ended
+
+Migrations 006 and 030 opened the reads to every signed-in developer, on the reasoning that IQZ developers already hold every client's code, so gating the knowledge base on client access added friction without adding protection. On the development database that did not match the grants: `dev@iqz.test` held one live grant, Acme Corporation, and could read 1,079 published articles across twelve clients, the names of all twelve clients, and all 25 of their projects.
+
+Migration `031_reads_are_scoped_to_the_grants` brought the read policies back to the grants. It is a new migration rather than an edit to 006 or 030, because a migration that has been applied does not run again.
 
 ### Defense in depth
 
 1. **Service layer.** The services decide who may do what: an author may revise their own article, a curator may revise anyone's, and deleting is narrower still. The rules live in the shared package so the button in the UI and the check in the API cannot disagree.
-2. **Postgres RLS**: the policies are the backstop. `articles_select` admits published and outdated articles, the caller's own drafts, and an editor or admin anything. A missing `WHERE` clause in application code cannot leak a draft the caller was never meant to see.
+2. **Postgres RLS**: the policies are the backstop. `articles_select` admits the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and an editor or admin anything. A missing `WHERE` clause in application code cannot leak another client's article or a draft the caller was never meant to see.
 3. **Rate limits.** Every route is limited per user, so the rate at which the server is worked is not the caller's to choose. The numbers come from the environment (`RATE_LIMIT_*`) and the application holds none of its own, so a deployment states the rates it runs at and does not start if it states none. The counters are in memory, so the limit holds per process; a shared store is the answer if it ever has to hold across processes.
 
 The first two are required of each other. The service layer is for correctness of business rules; RLS is the backstop against a future bug. The third is for availability: it bounds the work one caller can ask for, and nothing else does.
@@ -587,7 +594,7 @@ This is a deliberate, documented trade, appropriate for a v1 with a small team, 
 
 ## 7. Data classification
 
-Classification is a first-class, explicit field. It is a **handling** label, not an audience: everyone can read every published article, but the classification decides how the content is surfaced.
+Classification is a first-class, explicit field. It is a **handling** label, not an audience: who may read a published article is decided by its client and the reader's grants, and the classification decides how the content is surfaced.
 
 | Value | Meaning |
 |---|---|
@@ -596,7 +603,7 @@ Classification is a first-class, explicit field. It is a **handling** label, not
 | `client_confidential` | Client code, internal hostnames, schema details, business logic |
 | `secret` | Credentials, tokens, PII, customer data |
 
-**What the classification still does**, now that visibility is open:
+**What the classification still does**, now that visibility follows the grants:
 
 - `client_confidential` and `secret` articles have their **excerpt redacted** wherever they are listed: a search result, a browse row, a duplicate candidate. The title stays, so the article is still findable; the symptom text is the part that would end up in a screenshot of a result page.
 - A `secret` article is **discovered** only by a curator (an admin or an editor) and by its own author. It does not turn up in a search result, a Browse row, a duplicate candidate or an article list for anybody else. It stays reachable by its id or its slug, so a curator hands one over as a link.

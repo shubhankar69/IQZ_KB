@@ -762,10 +762,10 @@ export class ArticlesService {
   /**
    * Validate the attribution.
    *
-   * A client and a project are attribution, not access control: every
-   * signed-in developer can read every published article. The only rule
-   * left is coherence: a project belongs to a client, so naming a project
-   * without its client is meaningless.
+   * A client and a project say where an issue came from. The only rule
+   * checked here is coherence: a project belongs to a client, so naming a
+   * project without its client is meaningless. Whether the caller may read
+   * the client is the read policy's business, not this method's.
    */
   private validateAttribution(
     clientId: string | null | undefined,

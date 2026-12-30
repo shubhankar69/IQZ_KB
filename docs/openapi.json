@@ -872,7 +872,7 @@
     },
     "/clients": {
       "get": {
-        "description": "The active clients the caller may see. A retired client is hidden from this list; the admin console is where it stays visible. The list is ordered by name.",
+        "description": "The active clients the caller may see. An admin or an editor sees every client; everybody else sees the clients they have been granted. A retired client is hidden from this list; the admin console is where it stays visible. The list is ordered by name.",
         "operationId": "ClientsController_list",
         "parameters": [],
         "responses": {
@@ -6887,7 +6887,7 @@
           },
           "classification": {
             "type": "string",
-            "description": "How sensitive the article is. A handling label rather than an audience: every signed-in developer may read every article.",
+            "description": "How sensitive the article is. A handling label rather than an audience: who may read the article is decided by its client and the reader's grants.",
             "enum": [
               "general_knowledge",
               "client_internal",
@@ -6909,14 +6909,14 @@
           },
           "clientId": {
             "type": "string",
-            "description": "Which client the issue came from. Attribution, not access control.",
+            "description": "Which client the issue came from. A developer reads an article only for the clients they have been granted.",
             "nullable": true,
             "format": "uuid",
             "example": null
           },
           "projectId": {
             "type": "string",
-            "description": "Which project the issue came from. Attribution, not access control.",
+            "description": "Which project the issue came from. Its client decides who may read the article.",
             "nullable": true,
             "format": "uuid",
             "example": null
@@ -7380,7 +7380,7 @@
           },
           "clientId": {
             "type": "string",
-            "description": "Which client the issue came from. `null` clears the attribution. Attribution is not access control: every signed-in developer may read every article.",
+            "description": "Which client the issue came from. `null` clears the attribution. A developer reads an article only for the clients they have been granted.",
             "nullable": true,
             "format": "uuid",
             "example": null
@@ -7477,7 +7477,7 @@
           },
           "clientId": {
             "type": "string",
-            "description": "Which client the issue came from. `null` clears the attribution. Attribution is not access control: every signed-in developer may read every article.",
+            "description": "Which client the issue came from. `null` clears the attribution. A developer reads an article only for the clients they have been granted.",
             "nullable": true,
             "format": "uuid",
             "example": null
@@ -8141,7 +8141,7 @@
           },
           "classification": {
             "type": "string",
-            "description": "How sensitive the article is. A handling label rather than an audience: every signed-in developer may read every article.",
+            "description": "How sensitive the article is. A handling label rather than an audience: who may read the article is decided by its client and the reader's grants.",
             "enum": [
               "general_knowledge",
               "client_internal",
@@ -8163,14 +8163,14 @@
           },
           "clientId": {
             "type": "string",
-            "description": "Which client the issue came from. Attribution, not access control.",
+            "description": "Which client the issue came from. A developer reads an article only for the clients they have been granted.",
             "nullable": true,
             "format": "uuid",
             "example": null
           },
           "projectId": {
             "type": "string",
-            "description": "Which project the issue came from. Attribution, not access control.",
+            "description": "Which project the issue came from. Its client decides who may read the article.",
             "nullable": true,
             "format": "uuid",
             "example": null

@@ -49,9 +49,10 @@ export class ClientsController {
   @ApiOperation({
     summary: 'List the clients',
     description:
-      'The active clients the caller may see. A retired client is hidden ' +
-      'from this list; the admin console is where it stays visible. The list ' +
-      'is ordered by name.',
+      'The active clients the caller may see. An admin or an editor sees ' +
+      'every client; everybody else sees the clients they have been granted. ' +
+      'A retired client is hidden from this list; the admin console is where ' +
+      'it stays visible. The list is ordered by name.',
   })
   @ApiOkResponse({ description: 'Clients the signed-in user may see.', type: [ClientSummaryDto] })
   @UnauthorizedResponse()

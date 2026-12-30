@@ -139,8 +139,8 @@ export class ArticleBodyDto {
   @ApiPropertyOptional({
     description:
       'Which client the issue came from. `null` clears the attribution. ' +
-      'Attribution is not access control: every signed-in developer may ' +
-      'read every article.',
+      'A developer reads an article only for the clients they have been ' +
+      'granted.',
     nullable: true,
     type: String,
     format: 'uuid',

@@ -28,10 +28,10 @@ export class ClientsService {
   ) {}
 
   /**
-   * Clients the user may see. Admins see all; everyone else sees only the
-   * clients they have been granted. RLS enforces the same rule at the
-   * database level: this filter simply avoids surfacing empty options in
-   * the UI.
+   * Clients the user may see. Admins and editors see all; everyone else
+   * sees only the clients they have been granted. The rule is the
+   * database's: the read policy on `clients` decides, so this method has
+   * no filter of its own to get wrong.
    */
   async listForUser(user: AuthenticatedUser): Promise<ClientSummary[]> {
     return this.list(user, { includeRetired: false });

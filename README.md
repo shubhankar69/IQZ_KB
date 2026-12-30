@@ -297,7 +297,7 @@ npm run verify:related  # the list under an article: the order, the reasons, the
 `verify:search` connects as the application role, sets `app.user_id` exactly
 the way the API does, and proves three things: that a keyword search finds the
 right article, that a pasted stack trace matches by fingerprint, and that a
-user without client grants sees the same published articles as one with them.
+developer sees only the articles of the clients they are granted.
 
 `verify:auth` signs in `dev@iqz.test` and `admin@iqz.test` through Keycloak
 and checks the whole path (token, claims, `/me`, search, article read) plus
@@ -470,11 +470,11 @@ direct-publish workflow.
 
 ### Access
 
-**Visibility is open.** Every signed-in IQZ developer can read every published
-or outdated article. That is a deliberate decision: IQZ developers already
-hold every client's code, so gating the knowledge base on client access added
-friction without adding protection. What stays private is a draft: its
-author and the curators see it, nobody else does.
+**Visibility follows the grants.** A developer reads the published or
+outdated articles of the clients they have been granted, and the articles
+that belong to no client at all. Curators (`editor`, `admin`) read
+everything. What stays private is a draft: its author and the curators see
+it, nobody else does.
 
 Two layers enforce that, both required:
 
@@ -550,14 +550,13 @@ services.
 Every article carries a classification (`general_knowledge`, `client_internal`,
 `client_confidential`, `secret`), a **handling** label, not an audience.
 
-**Visibility is open.** Every signed-in IQZ developer can read every published
-article. That is deliberate: IQZ developers already hold every client's code,
-so gating the knowledge base on client access added friction without adding
-protection. Drafts stay private to their author and to curators.
+**Visibility follows the grants.** A developer reads the published articles
+of the clients they have been granted, and the articles that belong to no
+client at all. Curators (`editor`, `admin`) read everything. Drafts stay
+private to their author and to curators.
 
-Articles also record `client_id` and `project_id` as **attribution**: where
-the issue came from. They drive the Browse grouping; they do not restrict
-anything.
+Articles also record `client_id` and `project_id`: where the issue came from.
+They drive the Browse grouping, and they decide who may read the article.
 
 What the classification still does:
 

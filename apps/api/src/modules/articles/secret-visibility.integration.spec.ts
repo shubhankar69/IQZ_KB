@@ -248,8 +248,11 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
     const total = tree.counts.reduce((sum, group) => sum + Number(group.n), 0);
 
     // The tree holds what the reader may discover, and an outsider
-    // discovers no secret article at all.
-    expect(total).toBe(ordinary);
+    // discovers no secret article at all. What an outsider may discover
+    // at all is scoped to the clients they are granted (migration 031),
+    // so the expectation is counted from the grants rather than from the
+    // whole corpus.
+    expect(total).toBe(await discoverableOrdinary(outsider.id));
   });
 
   it('counts the secret articles into the browse tree for a curator', async () => {
@@ -267,7 +270,7 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
     const tree = await browse.tree(author);
     const total = tree.counts.reduce((sum, group) => sum + Number(group.n), 0);
 
-    expect(total).toBe(ordinary + authorSecrets);
+    expect(total).toBe((await discoverableOrdinary(author.id)) + authorSecrets);
   });
 
   it('lists no secret article to an outsider', async () => {
@@ -314,6 +317,42 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
 
     expect(total).toBe(clientOrdinary + clientAuthorSecrets);
   });
+
+  /**
+   * The ordinary articles a reader may discover, counted as the superuser.
+   *
+   * Since migration 031 a developer reads the articles of the clients
+   * they are granted, the articles that belong to no client at all, and
+   * their own. The browse tree is scoped by the same policies, so its
+   * total is this number, plus the reader's own secret articles, which
+   * the discovery rule adds.
+   */
+  async function discoverableOrdinary(readerId: string): Promise<number> {
+    const result = await admin.query(
+      `select count(*)::int as n
+       from articles a
+       where a.status in ('published', 'outdated')
+         and a.deleted_at is null
+         and a.classification <> 'secret'
+         and (
+           a.created_by = $1
+           or (a.client_id is null and a.project_id is null)
+           or a.client_id in (
+             select client_id from user_client_access
+             where user_id = $1 and deleted_at is null
+           )
+           or a.project_id in (
+             select p.id
+             from projects p
+             join user_client_access g on g.client_id = p.client_id
+             where g.user_id = $1 and g.deleted_at is null
+           )
+         )`,
+      [readerId],
+    );
+
+    return result.rows[0].n;
+  }
 
   /**
    * Every published article the reader may see, page by page.

@@ -420,7 +420,8 @@ export class ArticleSummaryDto implements ArticleSummary {
   @ApiProperty({
     description:
       'How sensitive the article is. A handling label rather than an ' +
-      'audience: every signed-in developer may read every article.',
+      'audience: who may read the article is decided by its client and ' +
+      'the reader\'s grants.',
     enum: [...DATA_CLASSIFICATIONS],
     example: 'client_internal',
   })
@@ -435,7 +436,8 @@ export class ArticleSummaryDto implements ArticleSummary {
 
   @ApiProperty({
     description:
-      'Which client the issue came from. Attribution, not access control.',
+      'Which client the issue came from. A developer reads an article ' +
+      'only for the clients they have been granted.',
     nullable: true,
     type: String,
     format: 'uuid',
@@ -445,7 +447,8 @@ export class ArticleSummaryDto implements ArticleSummary {
 
   @ApiProperty({
     description:
-      'Which project the issue came from. Attribution, not access control.',
+      'Which project the issue came from. Its client decides who may read ' +
+      'the article.',
     nullable: true,
     type: String,
     format: 'uuid',

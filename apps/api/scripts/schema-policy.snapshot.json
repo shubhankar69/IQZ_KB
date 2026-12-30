@@ -151,7 +151,7 @@
       "table": "articles",
       "policy": "articles_select",
       "command": "r",
-      "using_expr": "(app_is_admin() OR (status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) OR (created_by = app_current_user_id()) OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
+      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (created_by = app_current_user_id()) OR ((status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) AND (((client_id IS NULL) AND (project_id IS NULL)) OR (client_id = ANY (app_granted_client_ids())) OR (project_id IN ( SELECT p.id\n   FROM projects p\n  WHERE (p.client_id = ANY (app_granted_client_ids())))))))",
       "check_expr": ""
     },
     {
@@ -249,7 +249,7 @@
       "table": "clients",
       "policy": "clients_select",
       "command": "r",
-      "using_expr": "true",
+      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (id = ANY (app_granted_client_ids())))",
       "check_expr": ""
     },
     {
@@ -305,7 +305,7 @@
       "table": "projects",
       "policy": "projects_select",
       "command": "r",
-      "using_expr": "true",
+      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (client_id = ANY (app_granted_client_ids())))",
       "check_expr": ""
     },
     {
