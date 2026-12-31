@@ -1,0 +1,92 @@
+# Plan: move access checks into the application
+
+**Status:** implemented, 2026-12-31. The plan is kept as the record of what
+was decided and why.
+
+## Goal
+
+The backend decides who can read and change what, without relying on PostgreSQL Row Level Security (RLS). Keycloak still supplies the role and client groups.
+
+## Why
+
+The backend connects to PostgreSQL as `postgres`, a superuser, and PostgreSQL skips RLS for superusers. The read rules for clients, projects and articles existed only in RLS policies, so on such a setup any signed-in user can read other people's drafts and other clients' articles. `npm run verify:auth` fails on this: a developer sees as many clients as an administrator.
+
+## The rules
+
+| Who | Can read |
+|---|---|
+| Admin, editor | Everything |
+| Developer, viewer | Granted clients and their projects; their own articles in any status; published or outdated articles that have no client or project, belong to a granted client, or are opened by a share link |
+
+`secret` articles stay hidden from lists and search, as they are now (see [`secret-visibility.ts`](../backend/src/modules/articles/secret-visibility.ts)).
+
+The source of these rules was the `articles_select`, `clients_select` and `projects_select` policies in [`0_init/migration.sql`](../backend/prisma/migrations/0_init/migration.sql).
+
+## Design
+
+One module, [`visibility.ts`](../backend/src/db/visibility.ts), holds the rules. Every query that reads a client, a project or an article carries them.
+
+| Function | Use |
+|---|---|
+| `clientScope(user)` | Prisma queries on clients |
+| `projectScope(user)` | Prisma queries on projects |
+| `articleScope(tx, user)` | Prisma queries on articles |
+| `articleScopeSql(user, alias)` | Raw SQL queries on articles |
+| `clientScopeSql(user, alias)` | Raw SQL queries that join the clients table |
+| `projectScopeSql(user, alias)` | Raw SQL queries that join the projects table |
+
+Combine `articleScope` with `AND`. It contains an `OR` of its own, which spreading it into another condition could overwrite.
+
+```ts
+where: { deleted_at: null, AND: [await articleScope(tx, user)] }
+```
+
+The user's `clientIds` and `role` are already on the request, set by [`auth.service.ts`](../backend/src/modules/auth/auth.service.ts).
+
+The scope has to be combined with `AND` rather than spread into the `where`, because the secret-visibility rule is also a `where` and has an `OR` of its own. Spreading either would overwrite the other.
+
+## Steps
+
+Paths are under `backend/src/modules/`.
+
+| # | Work | Where | Done when | Status |
+|---:|---|---|---|---|
+| 0 | Put the code under version control or back it up. Find out why tests already fail (8 tests, 63 test files, before any change). | `backend/` | New failures can be told from old ones | Done. The tree was clean and on `main`; the branch is `feature/app-access-control`. The suite was green before any change: 61 files, 595 tests, so there was nothing to tell apart. |
+| 1 | Unit test the visibility rules | `db/visibility.ts` (under `backend/src/`) | Each role produces the expected filter | Done. `db/visibility.spec.ts`, 16 tests. |
+| 2 | Articles: open by ID or slug, list, related, duplicate check | `articles/article.repository.ts` | A developer gets "not found" for another client's article and for others' drafts | Done. |
+| 3 | Search and browse | `search/search-query.ts`, `browse/browse.repository.ts` | Results, facets and counts include only visible articles | Done. The facets join the clients and the projects, so those joins carry the rules as well. |
+| 4 | Clients, projects (including article counts), bookmarks | `clients/client.repository.ts`, `clients/project.repository.ts`, `feedback/bookmark.repository.ts` | A developer sees only granted clients | Done. |
+| 5 | Child records: comments, verifications, attachments, revisions, code blocks, share links, click tracking | `feedback/`, `attachments/`, `articles/` | None can be reached for a hidden article | Done. Every child table is filtered by the visibility of the article it hangs off. |
+| 6 | Routes that change data: confirm role and ownership checks | All controllers and services | A viewer cannot write, and nobody can change what they should not | Done. The role guards were already on the write routes. Two holes were closed: an article could be filed under a client the author has not been granted, and a project could be named with a client that does not own it. |
+| 7 | Test all four roles through the API, then run the `verify:*` scripts | `backend/scripts/` | `npm run verify:auth` passes while connected as `postgres` | Done. `scripts/verify-roles.js` is new (`npm run verify:roles`). Every `verify:*` script passes on both connections. |
+| 8 | Update comments and docs that say RLS does the filtering | Repositories, `README.md`, `docs/` | They match the code | Done. |
+
+For step 6: the routes that change data carry `@Roles` checks already, apart from session, view, click and tag detection routes, which are reads. The ownership checks in the services are confirmed route by route.
+
+## Decisions
+
+| Question | Answer |
+|---|---|
+| Should editors and admins keep seeing every client? | Yes, as today |
+| Tag usage counts include articles a user cannot see (no titles or content). Filter them? | No, left as they are |
+
+## How it is proved
+
+| Check | What it shows |
+|---|---|
+| `db/visibility.spec.ts` | Each role produces the filter it should, and the filter is the one the database is asked for |
+| `db/visibility.integration.spec.ts` | The same, against a real database, on a **superuser** connection, where the policies do not apply. Everything filtered out here was filtered out by the application. |
+| `scripts/verify-roles.js` | The four roles through the API: a curator sees every client, a developer and a viewer see only their grants, a developer cannot open or find another client's article, a viewer cannot write anything, and a developer cannot file an article into a client they were not granted |
+| `npm run verify:auth` and the other `verify:*` scripts | The whole API, end to end, on both connection roles |
+
+The integration suite fails (9 of its 20 tests) when the rules are switched off, so it is not a test that passes either way.
+
+## Risks
+
+- A new query that leaves out the check shows data it should not, with no error. **This is why the rules are in one module**: a query carries them by calling `articleScope`, and the call is visible in the code.
+- Role tests are the protection, so add one with every new route that returns data.
+- A superuser connection gives the application full database power. Use a limited account in production, even without RLS.
+
+## Out of scope
+
+Dropping the RLS policies. A superuser ignores them, so nothing here depends on it. If they are removed later, do it with a new migration and do not edit the existing ones. Database functions the application calls, such as `app_shared_article_ids`, must stay.

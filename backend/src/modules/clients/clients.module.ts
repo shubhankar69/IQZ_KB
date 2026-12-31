@@ -26,6 +26,6 @@ import { ProjectsController } from './projects.controller';
 @Module({
   providers: [ClientsService, ProjectsService, ClientRepository, ProjectRepository],
   controllers: [ProjectsController, ClientsController],
-  exports: [ClientsService, ClientRepository],
+  exports: [ClientsService, ClientRepository, ProjectsService],
 })
 export class ClientsModule {}

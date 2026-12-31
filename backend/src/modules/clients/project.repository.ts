@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { ProjectSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope, projectScope } from '../../db/visibility';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -29,6 +30,10 @@ function isRecordNotFound(error: unknown): boolean {
  * whether it can be removed. Both are read here, in one query, because a
  * project that has no articles in the listing but has them in the
  * database is a refusal the console cannot explain.
+ *
+ * A project belongs to a client, so a project is visible when its client
+ * is: everything for a curator, and the granted clients for everybody
+ * else. The count is the count of the articles this reader may see.
  */
 @Injectable()
 export class ProjectRepository {
@@ -40,7 +45,7 @@ export class ProjectRepository {
   async listForClient(user: AuthenticatedUser, clientId: string): Promise<ProjectSelect[]> {
     return withUser(this.db, user.id, (tx) =>
       tx.projects.findMany({
-        where: { client_id: clientId, deleted_at: null },
+        where: { client_id: clientId, deleted_at: null, AND: [projectScope(user)] },
         orderBy: { name: 'asc' },
       }),
     );
@@ -53,13 +58,15 @@ export class ProjectRepository {
     user: AuthenticatedUser,
   ): Promise<ProjectWithCount[]> {
     return withUser(this.db, user.id, async (tx) => {
+      const articles = await articleScope(tx, user);
+
       const rows = await tx.projects.findMany({
-        where: { deleted_at: null },
+        where: { deleted_at: null, AND: [projectScope(user)] },
         orderBy: { name: 'asc' },
         include: {
           _count: {
             select: {
-              articles: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null, AND: [articles] } },
             },
           },
         },
@@ -79,18 +86,20 @@ export class ProjectRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<ProjectWithCount | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
-      tx.projects.findFirst({
-        where: { deleted_at: null, id },
+    const row = await withUser(this.db, user.id, async (tx) => {
+      const articles = await articleScope(tx, user);
+
+      return tx.projects.findFirst({
+        where: { deleted_at: null, id, AND: [projectScope(user)] },
         include: {
           _count: {
             select: {
-              articles: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null, AND: [articles] } },
             },
           },
         },
-      }),
-    );
+      });
+    });
 
     if (!row) return undefined;
 
@@ -111,7 +120,7 @@ export class ProjectRepository {
   ): Promise<{ id: string; name: string } | undefined> {
     const row = await withUser(this.db, user.id, (tx) =>
       tx.projects.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, AND: [projectScope(user)] },
         select: { id: true, name: true },
       }),
     );
@@ -199,9 +208,13 @@ export class ProjectRepository {
    * How many articles are filed under this project.
    */
   async countArticles(user: AuthenticatedUser, projectId: string): Promise<number> {
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.articles.count({
-        where: { project_id: projectId, deleted_at: null },
+        where: {
+          project_id: projectId,
+          deleted_at: null,
+          AND: [await articleScope(tx, user)],
+        },
       }),
     );
   }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { ArticleSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope, clientScope, projectScope } from '../../db/visibility';
 import { seesEverySecret, secretScopePredicate } from '../articles/secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -57,13 +58,13 @@ export class BrowseRepository {
   }> {
     return withUser(this.db, user.id, async (tx) => {
       const clients = await tx.clients.findMany({
-        where: { deleted_at: null },
+        where: { deleted_at: null, AND: [clientScope(user)] },
         select: { id: true, slug: true, name: true, description: true },
         orderBy: { name: 'asc' },
       });
 
       const projects = await tx.projects.findMany({
-        where: { deleted_at: null },
+        where: { deleted_at: null, AND: [projectScope(user)] },
         select: { id: true, client_id: true, name: true },
       });
 
@@ -89,6 +90,16 @@ export class BrowseRepository {
       if (!seesEverySecret(user)) {
         Object.assign(where, secretScopePredicate(user));
       }
+
+      /**
+       * The read rules of the reader.
+       *
+       * A count is a number about the articles in a group, and a group
+       * that holds an article this reader may not see holds fewer
+       * articles for them. The count and the group listing have to agree,
+       * so both carry the same rule.
+       */
+      where.AND = [await articleScope(tx, user)];
 
       /**
        * The aggregate comes back under `_count` rather than as a column of
@@ -126,7 +137,7 @@ export class BrowseRepository {
     limit: number,
     offset: number,
   ): Promise<ArticleSelect[]> {
-    return withUser(this.db, user.id, (tx) => {
+    return withUser(this.db, user.id, async (tx) => {
       const where: Prisma.articlesWhereInput = {
         deleted_at: null,
         status: { in: [...BROWSE_STATUSES] },
@@ -141,6 +152,12 @@ export class BrowseRepository {
       if (!seesEverySecret(user)) {
         Object.assign(where, secretScopePredicate(user));
       }
+
+      /**
+       * The read rules of the reader, so that the listing and the tree
+       * agree about what the group holds.
+       */
+      where.AND = [await articleScope(tx, user)];
 
       if (filter.projectId !== undefined) {
         where.project_id = filter.projectId;

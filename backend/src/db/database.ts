@@ -65,7 +65,15 @@ const TRANSACTION_MAX_WAIT_MS = 10_000;
  * own allowance.
  *
  * This is the single place application queries should go through. Anything
- * that bypasses it runs without RLS.
+ * that bypasses it runs without the identity, and so without the
+ * policies.
+ *
+ * The identity is not the whole of the access model, and it is not the
+ * part that decides what a reader may see. The rules are in
+ * `db/visibility.ts` and every query carries them: the identity here is
+ * the backstop for a query that forgets, and the rules are what make the
+ * answer the same whether the application connects as a role the
+ * policies apply to or as one they do not.
  *
  * The callback is handed the transaction, and every query it makes runs
  * on the same connection, which is what makes the setting mean anything.

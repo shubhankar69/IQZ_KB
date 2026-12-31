@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { VerificationOutcome } from '../../shared';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { displayNames } from '../../db/display-names';
 import { createStamp, undeleteStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -11,6 +12,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  *
  * One verification per developer per article: the second report replaces
  * the first, rather than sitting next to it as a contradiction.
+ *
+ * A verification is visible when the article it is about is, which is
+ * what the policies say and what the queries here say as well.
  */
 @Injectable()
 export class VerificationRepository {
@@ -78,9 +82,13 @@ export class VerificationRepository {
   ): Promise<Array<{ article_id: string; outcome: VerificationOutcome }>> {
     if (articleIds.length === 0) return [];
 
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.verifications.findMany({
-        where: { deleted_at: null, article_id: { in: articleIds } },
+        where: {
+          deleted_at: null,
+          article_id: { in: articleIds },
+          articles: { is: await articleScope(tx, user) },
+        },
         select: { article_id: true, outcome: true },
       }),
     );
@@ -105,9 +113,13 @@ export class VerificationRepository {
       created_at: Date;
     }>
   > {
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.verifications.findMany({
-        where: { deleted_at: null, article_id: articleId },
+        where: {
+          deleted_at: null,
+          article_id: articleId,
+          articles: { is: await articleScope(tx, user) },
+        },
         select: {
           id: true,
           outcome: true,

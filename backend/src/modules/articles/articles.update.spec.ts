@@ -92,6 +92,8 @@ function build() {
     { snapshot } as never,
     { forArticle: async () => ({ worked: 0, total: 0 }) } as never,
     {} as never,
+    {} as never,
+    {} as never,
     { recordSafely } as never,
     { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() } as never,
     { idForCurrentToken: async () => null } as never,

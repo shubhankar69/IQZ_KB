@@ -78,6 +78,8 @@ function build(status: ArticleSelect['status']) {
     {} as never,
     { forArticle: async () => ({ worked: 0, total: 0 }) } as never,
     {} as never,
+    {} as never,
+    {} as never,
     { record, recordSafely: record } as never,
     fakeLogger(),
     { idForCurrentToken: async () => null } as never,

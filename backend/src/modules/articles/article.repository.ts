@@ -10,6 +10,7 @@ import type { ArticleInsert, ArticleSelect, ArticleUpdate } from '../../db/types
 import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import { displayNames } from '../../db/display-names';
+import { articleScope, articleScopeSql } from '../../db/visibility';
 import { seesEverySecret, secretScopePredicate, secretScopeSql } from './secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import type { ArticleListFilters } from './article.types';
@@ -23,10 +24,15 @@ const DEFAULT_PAGE_SIZE = 50;
 /**
  * Data access for the `articles` table.
  *
- * Every read goes through `withUser`, so Row Level Security is applied and
- * a query that forgets its scope cannot leak another client's article.
- * Keeping that in one place means the rule is not repeated, and not
- * forgotten, at every call site.
+ * Every read goes through `withUser`, so Row Level Security is applied,
+ * and every read also carries the read rules of the application itself:
+ * `db/visibility.ts` says which articles this reader may see, and a
+ * query that leaves the rule out cannot leak another client's article.
+ *
+ * The rule and the policies are the same rule, and they are both applied.
+ * The policies are the backstop for a query that forgets; the rule is
+ * what makes the answer the same whether the application connects as a
+ * role the policies apply to or as one they do not.
  *
  * The repository knows about rows. It does not know about summaries,
  * masking, slugs or permissions: those belong to the services above it.
@@ -36,9 +42,9 @@ export class ArticleRepository {
   constructor(private readonly db: PrismaClient) {}
 
   async findById(user: AuthenticatedUser, id: string): Promise<ArticleSelect | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
+    const row = await withUser(this.db, user.id, async (tx) =>
       tx.articles.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, AND: [await articleScope(tx, user)] },
       }),
     );
 
@@ -46,9 +52,9 @@ export class ArticleRepository {
   }
 
   async findBySlug(user: AuthenticatedUser, slug: string): Promise<ArticleSelect | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
+    const row = await withUser(this.db, user.id, async (tx) =>
       tx.articles.findFirst({
-        where: { deleted_at: null, slug },
+        where: { deleted_at: null, slug, AND: [await articleScope(tx, user)] },
       }),
     );
 
@@ -79,7 +85,7 @@ export class ArticleRepository {
     const limit = Math.min(filters.limit ?? DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
     const offset = filters.offset ?? 0;
 
-    return withUser(this.db, user.id, (tx) => {
+    return withUser(this.db, user.id, async (tx) => {
       const where: Prisma.articlesWhereInput = {
         deleted_at: null,
         status: filters.status ?? 'published',
@@ -99,6 +105,15 @@ export class ArticleRepository {
       if (!seesEverySecret(user)) {
         Object.assign(where, secretScopePredicate(user));
       }
+
+      /**
+       * The read rules of the reader.
+       *
+       * Under `AND`, because the scope carries an `OR` of its own: spread
+       * into the `where`, it would overwrite the `OR` of the secret rule
+       * above and quietly become a different rule.
+       */
+      where.AND = [await articleScope(tx, user)];
 
       if (filters.clientId) {
         where.client_id = filters.clientId;
@@ -172,6 +187,7 @@ export class ArticleRepository {
          WHERE articles.deleted_at IS NULL
            AND articles.status = 'published'
            AND ${secretScope}
+           AND ${articleScopeSql(user, 'articles')}
            AND ${titleMatches}
          LIMIT ${limit}
       `;
@@ -191,7 +207,7 @@ export class ArticleRepository {
    * Nothing here filters by client. A bug that shows up in one project
    * very often shows up in another, and the whole point of the list is
    * that the reader is shown the article that already has the answer.
-   * What the reader may see is decided by the read policy, which every
+   * What the reader may see is decided by the read rules, which every
    * query in this one is subject to, and not by this method.
    *
    * The one thing this method does filter is the discovery of the secret
@@ -265,6 +281,7 @@ export class ArticleRepository {
           WHERE a.deleted_at IS NULL
             AND a.status IN ('published', 'outdated')
             AND ${secretScope}
+            AND ${articleScopeSql(user, 'a')}
             AND a.id <> p.source_id
             AND (
               (p.fp IS NOT NULL AND a.error_fingerprint = p.fp)
@@ -324,9 +341,9 @@ export class ArticleRepository {
     id: string,
     patch: ArticleUpdate,
   ): Promise<void> {
-    await withUser(this.db, user.id, (tx) =>
+    await withUser(this.db, user.id, async (tx) =>
       tx.articles.updateMany({
-        where: { id },
+        where: { id, AND: [await articleScope(tx, user)] },
         data: { ...patch, ...updateStamp(user.id) },
       }),
     );
@@ -341,9 +358,9 @@ export class ArticleRepository {
    * particular person is still on the record.
    */
   async remove(user: AuthenticatedUser, id: string): Promise<void> {
-    await withUser(this.db, user.id, (tx) =>
+    await withUser(this.db, user.id, async (tx) =>
       tx.articles.updateMany({
-        where: { id },
+        where: { id, AND: [await articleScope(tx, user)] },
         data: deleteStamp(user.id),
       }),
     );
@@ -374,9 +391,9 @@ export class ArticleRepository {
     status: ArticleStatus,
     published?: { at: Date; by: string },
   ): Promise<void> {
-    await withUser(this.db, user.id, (tx) =>
+    await withUser(this.db, user.id, async (tx) =>
       tx.articles.updateMany({
-        where: { id },
+        where: { id, AND: [await articleScope(tx, user)] },
         data: {
           status,
           ...(published
@@ -400,9 +417,9 @@ export class ArticleRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<{ id: string; status: ArticleStatus } | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
+    const row = await withUser(this.db, user.id, async (tx) =>
       tx.articles.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, AND: [await articleScope(tx, user)] },
         select: { id: true, status: true },
       }),
     );

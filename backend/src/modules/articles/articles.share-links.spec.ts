@@ -104,6 +104,8 @@ function build(row: ArticleSelect = article()) {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
+    {} as never,
     { recordSafely } as never,
     { warn: vi.fn(), error: vi.fn(), info: vi.fn(), debug: vi.fn() } as never,
     { create, listForArticle, revoke, idForCurrentToken: async () => null } as never,

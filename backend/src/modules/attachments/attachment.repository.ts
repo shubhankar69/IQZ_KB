@@ -4,6 +4,7 @@ import type { DataClassification } from '../../shared';
 import type { AttachmentSelect } from '../../db/types';
 import { asAttachment } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -15,6 +16,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * is the one that can escalate the file's classification, so the write
  * that changes the classification lives here, next to the read that
  * reports it.
+ *
+ * A file is visible when the article it hangs off is, which is what the
+ * policies say and what the queries here say as well.
  */
 @Injectable()
 export class AttachmentRepository {
@@ -24,9 +28,13 @@ export class AttachmentRepository {
    * The files hanging off an article.
    */
   async listForArticle(user: AuthenticatedUser, articleId: string): Promise<AttachmentSelect[]> {
-    const rows = await withUser(this.db, user.id, (tx) =>
+    const rows = await withUser(this.db, user.id, async (tx) =>
       tx.attachments.findMany({
-        where: { deleted_at: null, article_id: articleId },
+        where: {
+          deleted_at: null,
+          article_id: articleId,
+          articles: { is: await articleScope(tx, user) },
+        },
         orderBy: { created_at: 'asc' },
       }),
     );
@@ -38,8 +46,10 @@ export class AttachmentRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<AttachmentSelect | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
-      tx.attachments.findFirst({ where: { deleted_at: null, id } }),
+    const row = await withUser(this.db, user.id, async (tx) =>
+      tx.attachments.findFirst({
+        where: { deleted_at: null, id, articles: { is: await articleScope(tx, user) } },
+      }),
     );
 
     return row ? asAttachment(row) : undefined;

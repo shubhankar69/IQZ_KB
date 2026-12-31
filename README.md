@@ -107,6 +107,11 @@ DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:crea
 > and a superuser bypasses Row Level Security. The policies that keep a draft
 > out of another developer's view would never fire. The application uses a
 > separate non-superuser role instead.
+>
+> The read rules are in the application as well as in the policies
+> ([`backend/src/db/visibility.ts`](backend/src/db/visibility.ts)), so they
+> hold on either connection. The policies are the second line of defence for
+> a query that forgets, not the only line.
 
 **C: Windows, with PostgreSQL and Node.js already installed.** No Docker, and
 the two services that are not PostgreSQL run as ordinary programs: Keycloak
@@ -356,6 +361,7 @@ against a production realm.
 # In backend/:
 npm test                # unit tests: fingerprinting, query classification, code blocks, secret scanning
 npm run verify:search   # search + RLS against the seeded data
+npm run verify:roles    # the read rules for all four roles, through the API
 npm run verify:auth     # end-to-end: sign in for real, then exercise the API with a bearer token
 npm run verify:views    # a view is a reader arriving: fetches and button presses do not count
 npm run verify:related  # the list under an article: the order, the reasons, the limits
@@ -553,6 +559,23 @@ Two layers enforce that, both required:
    narrower still.
 2. **Row Level Security.** Policies on the database mean a missing `WHERE`
    clause cannot leak a draft the caller was never meant to see.
+
+The read rules are written out in the application as well, in
+[`backend/src/db/visibility.ts`](backend/src/db/visibility.ts), and every
+query that reads a client, a project or an article carries them. That is
+what makes the answer the same whichever role the application connects as:
+a connection that bypasses the policies (a superuser, or a role with
+`BYPASSRLS`) turns all of them off at once, and the rules are still in
+place. The policies remain as the second line of defence for a query that
+forgets.
+
+`npm run verify:roles` checks this end to end: it signs in as an
+administrator, an editor, a developer and a viewer, and checks that a
+curator sees every client, that the other two see only the clients they
+have been granted, that a developer cannot open or find an article of
+another client, and that a viewer cannot write anything at all. The script
+does not say which connection is in use, because the answer has to be the
+same either way.
 
 The application connects as `iqz_app`, which owns nothing and is not a
 superuser. Migrations run as `iqz_admin`. If the application connected as the

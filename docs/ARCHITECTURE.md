@@ -42,7 +42,7 @@ IQZ KB is an internal developer knowledge base for IQZ. Developers working acros
 | Database | PostgreSQL 16 (Cloud SQL in GCP, local Docker in dev) |
 | Search | PostgreSQL full-text (`tsvector`) + `pg_trgm` + error fingerprint, all in the primary DB |
 | Auth | Keycloak (cloud) as OIDC provider; the SPA holds a bearer token and the API is an OAuth2 resource server. Roles are **client** roles on `iqz-kb-web` |
-| Authorization | Shared database + RBAC, enforced in the service layer **and** Postgres Row Level Security |
+| Authorization | Shared database + RBAC, enforced in the service layer, in the application's own read rules **and** in Postgres Row Level Security |
 | Object storage | Google Cloud Storage, V4 signed URLs |
 | Secrets | Secret Manager; Cloud KMS where a managed key is needed |
 | Compute | Cloud Run (web + api + keycloak) |
@@ -110,10 +110,13 @@ Migration `031_reads_are_scoped_to_the_grants` brought the read policies back to
 ### Defense in depth
 
 1. **Service layer.** The services decide who may do what: an author may revise their own article, a curator may revise anyone's, and deleting is narrower still. The rules live in the shared package so the button in the UI and the check in the API cannot disagree.
-2. **Postgres RLS**: the policies are the backstop. `articles_select` admits the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and an editor or admin anything. A missing `WHERE` clause in application code cannot leak another client's article or a draft the caller was never meant to see.
-3. **Rate limits.** Every route is limited per user, so the rate at which the server is worked is not the caller's to choose. The numbers come from the environment (`RATE_LIMIT_*`) and the application holds none of its own, so a deployment states the rates it runs at and does not start if it states none. The counters are in memory, so the limit holds per process; a shared store is the answer if it ever has to hold across processes.
+2. **The read rules in the application.** They are in `backend/src/db/visibility.ts`, and every query that reads a client, a project or an article carries them: the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and anything at all for an editor or an admin. A missing `WHERE` clause in application code cannot leak another client's article or a draft the caller was never meant to see, and neither can a connection that bypasses the database's policies.
+3. **Postgres RLS**: the policies are the second backstop, and they say the same thing. `articles_select` admits the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and an editor or admin anything. They are the rules for a query that forgets the application's own.
+4. **Rate limits.** Every route is limited per user, so the rate at which the server is worked is not the caller's to choose. The numbers come from the environment (`RATE_LIMIT_*`) and the application holds none of its own, so a deployment states the rates it runs at and does not start if it states none. The counters are in memory, so the limit holds per process; a shared store is the answer if it ever has to hold across processes.
 
-The first two are required of each other. The service layer is for correctness of business rules; RLS is the backstop against a future bug. The third is for availability: it bounds the work one caller can ask for, and nothing else does.
+The first three are required of each other. The service layer is for correctness of business rules; the read rules and the policies are the backstop against a future bug. The fourth is for availability: it bounds the work one caller can ask for, and nothing else does.
+
+**Why the rules are in the application as well as in the policies.** A connection that bypasses Row Level Security turns every policy off at once: a superuser, or a role with `BYPASSRLS`. A deployment that connects that way would have no read rules at all, and the drafts of one developer would be readable by another. Writing the rules in the application means the answer is the same whichever role the application connects as; the policies stay as the second line of defence for a query that forgets the first. `npm run verify:roles` checks this end to end for all four roles, and `backend/src/db/visibility.integration.spec.ts` checks it against a real database on a superuser connection, where the policies do not apply.
 
 **What a row knows about itself.** Every table carries the same six audit columns: when it was written and by whom, when it was last changed and by whom, when it was deleted and by whom. A deleted row is kept rather than removed, and every read asks for the rows that are still there. See §4 for why the hiding is in the application and not in the policies.
 
@@ -876,6 +879,13 @@ provisioning the user row *before* the application knows who the user is, which
 the RLS policies on `users` deliberately block. It is not a member of `iqz_app`,
 so the application role cannot escalate to it.
 
+The application role is the right one, and it is not the only thing that
+holds. The read rules are in the application as well
+(`backend/src/db/visibility.ts`), so a deployment that connects as a role
+which bypasses the policies still enforces them. The policies are the
+backstop for a query that forgets; the rules are what the answer does not
+depend on.
+
 ---
 
 ## 10. Repository layout
@@ -1433,7 +1443,7 @@ Rules that are not absolute, and the reason for each:
 | The view counter is moved by a trigger, not by the application | A reader who may read an article is not necessarily allowed to write to one (a viewer may read and may not change) and the count is not a change to the article. The trigger runs as the owner of the schema, so the count moves for every reader and the audit columns stay untouched: reading an article does not change it. |
 | The view is counted after the answer, not before it | A reader came to read an article, not to wait for a counter. The endpoint answers "noted", and the counting happens afterwards, in the background, with the failure caught and logged rather than left to escape. |
 | The auth module reads through the identity connection | Resolving a principal means reading and provisioning the user row *before* the application knows who the user is, and the `users` policies block exactly that. The `iqz_identity` role carries `BYPASSRLS` and is granted on the three identity tables and nothing else. Its queries live in `IdentityRepository`, so the rule that SQL is written in a repository holds here too. |
-| `withUser` is the single choke point for application queries | It is stated in `db/database.ts` and it holds, with the exceptions above. The reason it matters: a query that bypasses it runs without Row Level Security, and that is exactly the failure the whole access model is built to prevent. |
+| `withUser` is the single choke point for application queries | It is stated in `db/database.ts` and it holds, with the exceptions above. The reason it matters: a query that bypasses it runs without the caller's identity, and so without the policies, and that is exactly the failure the whole access model is built to prevent. The read rules do not depend on it: they are in the query itself. |
 | The excerpt is sent as segments rather than as marked-up text | `ts_headline` marks the matched words with a pair of delimiters, and the delimiters had to change. `<mark>` is text an author can write, so a symptom containing one makes the boundary ambiguous, and the client that parses an ambiguous boundary is the client that can be handed a script. The delimiters are private-use characters, stripped out of the source text before the search runs, and the API returns the pieces with a flag rather than a string with tags in it. |
 
 ### 15.5 Keeping it honest

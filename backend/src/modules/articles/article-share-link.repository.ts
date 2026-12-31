@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { ArticleShareLinkSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { createStamp, deleteStamp } from '../../db/audit-columns';
 import { currentShareTokenHash } from '../../common/share-token';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -14,6 +15,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * the author of the article and the curators. The repository knows about
  * rows; who may share what, and what a link is for, belongs to the
  * service.
+ *
+ * The links of an article are visible when the article is, so the query
+ * carries the read rules of the reader as well.
  */
 @Injectable()
 export class ArticleShareLinkRepository {
@@ -53,9 +57,13 @@ export class ArticleShareLinkRepository {
     user: AuthenticatedUser,
     articleId: string,
   ): Promise<ArticleShareLinkSelect[]> {
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.article_share_links.findMany({
-        where: { article_id: articleId, deleted_at: null },
+        where: {
+          article_id: articleId,
+          deleted_at: null,
+          articles: { is: await articleScope(tx, user) },
+        },
         orderBy: { created_at: 'desc' },
       }),
     );

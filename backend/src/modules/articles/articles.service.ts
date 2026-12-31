@@ -30,6 +30,8 @@ import { AuditService } from '../../db/audit.service';
 import { computeFingerprint } from '../../common/error-fingerprint';
 import { codeTextFrom } from '../code-blocks/code-block.parser';
 import { AttachmentsService } from '../attachments/attachments.service';
+import { ClientsService } from '../clients/clients.service';
+import { ProjectsService } from '../clients/projects.service';
 import { TagsService } from '../tags/tags.service';
 import { TagAssignmentService } from '../tags/tag-assignment.service';
 import { ArticleCodeBlocksService } from './article-code-blocks.service';
@@ -87,6 +89,8 @@ export class ArticlesService {
     private readonly revisionHistory: ArticleRevisionsService,
     private readonly counts: ArticleVerificationCountsService,
     private readonly slugs: ArticleSlugService,
+    private readonly clients: ClientsService,
+    private readonly projects: ProjectsService,
     private readonly audit: AuditService,
     private readonly logger: PinoLogger,
     private readonly shareLinks: ArticleShareLinkRepository,
@@ -248,7 +252,9 @@ export class ArticlesService {
         draft with no author is a draft nobody can chase up. The names
         come from the display-name helper rather than from a join on
         `users`, because the users table is behind Row Level Security and
-        a join would return no rows at all.
+        a join would return no rows at all. The helper is a SECURITY
+        DEFINER function, so it keeps working on a connection the
+        policies do not apply to.
       */
       this.articles.findAuthorNames(user, rows.map((row) => row.created_by)),
     ]);
@@ -275,7 +281,7 @@ export class ArticlesService {
    * The articles are found by the same signals the search uses, so an
    * article that a search would have found is an article that is listed
    * here. They are not filtered by client: the reader is shown what
-   * they may see, which is decided by the read policy, and not only
+   * they may see, which is decided by the read rules, and not only
    * what their own project wrote.
    */
   async related(
@@ -319,7 +325,7 @@ export class ArticlesService {
   // ---------------------------------------------------------------------
 
   async create(user: AuthenticatedUser, input: ArticleBodyDto): Promise<Article> {
-    this.validateAttribution(input.clientId, input.projectId);
+    await this.validateAttribution(user, input.clientId, input.projectId);
 
     const solutionMd = input.solutionMd ?? '';
     const errorSignature = input.errorSignature ?? '';
@@ -426,7 +432,7 @@ export class ArticlesService {
     const clientId = input.clientId !== undefined ? input.clientId : existing.client_id;
     const projectId = input.projectId !== undefined ? input.projectId : existing.project_id;
 
-    this.validateAttribution(clientId, projectId);
+    await this.validateAttribution(user, clientId, projectId);
 
     const solutionMd = input.solutionMd ?? existing.solution_md;
     const errorSignature = input.errorSignature ?? existing.error_signature;
@@ -879,18 +885,46 @@ export class ArticlesService {
   /**
    * Validate the attribution.
    *
-   * A client and a project say where an issue came from. The only rule
-   * checked here is coherence: a project belongs to a client, so naming a
-   * project without its client is meaningless. Whether the caller may read
-   * the client is the read policy's business, not this method's.
+   * A client and a project say where an issue came from, and there are
+   * three rules about them.
+   *
+   * The first is coherence: a project belongs to a client, so naming a
+   * project without the client that owns it is meaningless, and naming a
+   * project of one client with another is a statement that is not true.
+   *
+   * The second is that the caller may read the client. An article filed
+   * under a client is part of that client's knowledge base, so filing one
+   * under a client the caller has not been granted is writing into
+   * somebody else's knowledge base. The client is looked up through the
+   * read rules rather than compared against a list, so a client the
+   * caller cannot see is not found and the answer says nothing about
+   * whether it exists.
+   *
+   * The third is that an article may belong to no client at all. That is
+   * cross-client knowledge, and everybody may write it.
    */
-  private validateAttribution(
+  private async validateAttribution(
+    user: AuthenticatedUser,
     clientId: string | null | undefined,
     projectId: string | null | undefined,
-  ): void {
+  ): Promise<void> {
     if (projectId && !clientId) {
       throw new BadRequestException(
         'An article with a project must also name the client that owns it.',
+      );
+    }
+
+    if (!clientId) return;
+
+    await this.clients.requireClient(user, clientId);
+
+    if (!projectId) return;
+
+    const project = await this.projects.get(user, projectId);
+
+    if (project.clientId !== clientId) {
+      throw new BadRequestException(
+        'The project does not belong to the client the article names.',
       );
     }
   }

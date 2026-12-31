@@ -249,6 +249,9 @@ export class ArticlesController {
     'The body was refused: a field that broke its rule, or a project named without the client that owns it.',
   )
   @ForbiddenResponse('The role on the request is not one of `admin`, `editor` or `developer`.')
+  @NotFoundResponse(
+    'The client or the project the article names is not one the caller may see.',
+  )
   @UnauthorizedResponse()
   @TooManyRequestsResponse()
   @InternalServerErrorResponse()
@@ -286,7 +289,9 @@ export class ArticlesController {
   @ForbiddenResponse(
     'The role on the request is not one of `admin`, `editor` or `developer`, or the caller is neither the author nor an editor.',
   )
-  @NotFoundResponse('No article with that id or slug is visible to the caller.')
+  @NotFoundResponse(
+    'No article with that id or slug is visible to the caller, or the client or the project the patch names is not one the caller may see.',
+  )
   @UnauthorizedResponse()
   @TooManyRequestsResponse()
   @InternalServerErrorResponse()
@@ -335,7 +340,7 @@ export class ArticlesController {
    *
    * The list under an article: the other articles about the same
    * failure, across clients as well as within one. The reader sees what
-   * they may see, which is decided by the read policy and not by the
+   * they may see, which is decided by the read rules and not by the
    * query.
    */
   @Get(':idOrSlug/related')

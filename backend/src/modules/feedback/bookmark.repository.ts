@@ -1,14 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { createStamp, deleteStamp, undeleteStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
 /**
  * Data access for the `bookmarks` table.
  *
- * Every query goes through `withUser`, so Row Level Security applies and
- * a bookmark cannot be read or written on somebody else's behalf.
+ * Every query goes through `withUser`, so the identity of the caller is
+ * set on the connection, and a bookmark cannot be read or written on
+ * somebody else's behalf.
+ *
+ * A bookmark is only useful for an article its owner may open, so the
+ * list carries the read rules of the reader: a bookmark of an article
+ * that has gone out of reach is not in the list, because opening it would
+ * only produce a 404.
  *
  * The repository knows about rows. It does not know that a bookmark is
  * addressed by an article's slug rather than its id: that is the service's
@@ -77,9 +84,13 @@ export class BookmarkRepository {
    * The articles this user has bookmarked.
    */
   async listArticleIds(user: AuthenticatedUser): Promise<string[]> {
-    const rows = await withUser(this.db, user.id, (tx) =>
+    const rows = await withUser(this.db, user.id, async (tx) =>
       tx.bookmarks.findMany({
-        where: { deleted_at: null, created_by: user.id },
+        where: {
+          deleted_at: null,
+          created_by: user.id,
+          articles: { is: await articleScope(tx, user) },
+        },
         select: { article_id: true },
       }),
     );
