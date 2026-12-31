@@ -25,7 +25,7 @@ export const REFUSAL_REASONS = [
   'not_the_comment_author_or_curator',
   /** The caller is the author of the article, and may not judge it. */
   'not_the_article_author',
-  /** Only an editor may lower the classification of something. */
+  /** Only an editor or an administrator may lower the classification of something. */
   'only_an_editor_may_de_escalate',
   /** The content is restricted and no reveal was asked for. */
   'restricted_content_not_revealed',

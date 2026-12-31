@@ -626,7 +626,7 @@ The four values are a ladder, and each rung does something:
 
 | Behaviour | Rule |
 |---|---|
-| Default value | Derived from attribution: no client → `general_knowledge`; with a client → `client_internal`. Authors may escalate; **de-escalation requires the `editor` role** |
+| Default value | Derived from attribution: no client → `general_knowledge`; with a client → `client_internal`. Authors may escalate; **de-escalation requires the `editor` or `admin` role**, and the editor does not offer the options below the article's own classification to anybody else |
 | Secret scanner | Flags credentials or PII in the **body**, the **code blocks** and the **attachments** → auto-escalates to `secret`. The body is scanned on every write (the code blocks are extracted out of the fix, so scanning the fix scans them) and the escalation is recorded in the audit log |
 | Excerpts | `client_confidential` and `secret` excerpts are redacted in every summary: a result list, a browse row, a duplicate candidate. The title is left, so the article stays findable |
 | Body | `secret` content is masked: the body, and the code blocks extracted from it, come back blank until the article is revealed |

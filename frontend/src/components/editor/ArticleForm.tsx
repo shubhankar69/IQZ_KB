@@ -1,10 +1,11 @@
 import { AlertTriangle } from 'lucide-react';
-import type {
-  ArticleSummary,
-  DataClassification,
-  DetectedTag,
-  ProjectSummary,
-  Tag,
+import {
+  CLASSIFICATION_SENSITIVITY,
+  type ArticleSummary,
+  type DataClassification,
+  type DetectedTag,
+  type ProjectSummary,
+  type Tag,
 } from '../../shared';
 import { CLASSIFICATION_OPTIONS } from '../../lib/lookups';
 import { TagEditor } from '../TagEditor';
@@ -28,6 +29,8 @@ export function ArticleForm({
   set,
   setClient,
   classification,
+  classificationFloor,
+  mayLowerClassification,
   clients,
   projects,
   taxonomy,
@@ -57,6 +60,14 @@ export function ArticleForm({
   setClient: (clientId: string) => void;
   /** The classification to show, after the default that follows the attribution. */
   classification: DataClassification;
+  /**
+   * The classification the article carries today, when it is one being
+   * revised. Lowering it is a curator's decision, so the options below it
+   * are not offered to anybody else.
+   */
+  classificationFloor: DataClassification | null;
+  /** Whether the person writing may lower the classification. */
+  mayLowerClassification: boolean;
   clients: { id: string; name: string }[];
   projects: ProjectSummary[];
   taxonomy: Tag[];
@@ -88,6 +99,21 @@ export function ArticleForm({
   const visibleProjects = projects.filter(
     (project) => !values.clientId || project.clientId === values.clientId,
   );
+
+  /**
+   * Whether a classification is one this person may not choose.
+   *
+   * Raising the classification is free to anybody who can write. Lowering
+   * one is a curator's decision, and the API refuses it, so the option is
+   * not offered to anybody else: a page that offers what the API will
+   * refuse is a page that lies.
+   */
+  const lockedBelow = (option: DataClassification): boolean => {
+    if (mayLowerClassification || classificationFloor === null) return false;
+    return (
+      CLASSIFICATION_SENSITIVITY[option] < CLASSIFICATION_SENSITIVITY[classificationFloor]
+    );
+  };
 
   return (
     <form
@@ -146,11 +172,23 @@ export function ArticleForm({
             }
           >
             {CLASSIFICATION_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
+              <option
+                key={option.value}
+                value={option.value}
+                disabled={lockedBelow(option.value)}
+              >
                 {option.label}
               </option>
             ))}
           </Select>
+
+          {!mayLowerClassification && classificationFloor !== null && (
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              You can make this article more sensitive, but not less: lowering the
+              classification of an existing article is an editor's or an
+              administrator's decision.
+            </p>
+          )}
         </Field>
       </Panel>
 

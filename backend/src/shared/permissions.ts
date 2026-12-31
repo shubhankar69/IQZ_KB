@@ -166,6 +166,25 @@ export const DATA_CLASSIFICATIONS = [
 ] as const;
 export type DataClassification = (typeof DATA_CLASSIFICATIONS)[number];
 
+/**
+ * Whether a user may *lower* an article's classification.
+ *
+ * Raising one is free to anybody who can write: an author who thinks
+ * their article is more sensitive than it was labelled is right about it.
+ * Lowering one is a curator's decision, because the article may have been
+ * marked secret for a reason somebody else knows, and the person revising
+ * it is not the person who knows.
+ *
+ * The curators are the editors and the administrators, and they are named
+ * here rather than reached through the role ranking, because the rule is
+ * about two roles and the message the API refuses with has to name them.
+ * The article's own author is not one of them: being the author is not
+ * standing to lower a classification.
+ */
+export function canDeEscalateClassification(role: Role | undefined): boolean {
+  return role === 'editor' || role === 'admin';
+}
+
 export const ARTICLE_STATUSES = ['draft', 'published', 'outdated', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 

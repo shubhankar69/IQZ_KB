@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { canDeleteComment, canDiscoverSecret, canVerifyFix } from './permissions';
+import {
+  canDeEscalateClassification,
+  canDeleteComment,
+  canDiscoverSecret,
+  canVerifyFix,
+} from './permissions';
 
 /**
  * Who may judge a fix, and who may take a comment down.
@@ -98,5 +103,34 @@ describe('discovering a secret article', () => {
 
   it('is refused for somebody whose role is not known', () => {
     expect(canDiscoverSecret(undefined, READER, AUTHOR)).toBe(false);
+  });
+});
+
+/**
+ * Who may lower an article's classification.
+ *
+ * Raising one is free to anybody who can write. Lowering one is a
+ * curator's decision, and the curators are the editors and the
+ * administrators.
+ */
+describe('lowering a classification', () => {
+  it('is allowed for an administrator', () => {
+    expect(canDeEscalateClassification('admin')).toBe(true);
+  });
+
+  it('is allowed for an editor', () => {
+    expect(canDeEscalateClassification('editor')).toBe(true);
+  });
+
+  it('is refused for a developer', () => {
+    expect(canDeEscalateClassification('developer')).toBe(false);
+  });
+
+  it('is refused for a viewer', () => {
+    expect(canDeEscalateClassification('viewer')).toBe(false);
+  });
+
+  it('is refused for somebody who is not signed in', () => {
+    expect(canDeEscalateClassification(undefined)).toBe(false);
   });
 });

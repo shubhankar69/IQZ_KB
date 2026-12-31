@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  canDeEscalateClassification,
   defaultClassification,
   masksBody,
   parseVersionScope,
@@ -451,11 +452,11 @@ export class ArticlesService {
     if (
       findings.length === 0 &&
       isDeEscalation(existing.classification, chosen) &&
-      !roleAtLeast(user.role, 'editor')
+      !canDeEscalateClassification(user.role)
     ) {
       throw new RefusalException(
         'only_an_editor_may_de_escalate',
-        'Only an editor can lower the classification of an article. ' +
+        'Only an editor or an administrator can lower the classification of an article. ' +
           'Ask a curator to do it, or leave the article as it is.',
       );
     }

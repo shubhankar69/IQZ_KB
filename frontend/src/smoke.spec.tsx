@@ -1486,6 +1486,49 @@ describe('shell smoke test', () => {
     expect(create.mock.calls[0][0].classification).toBe('client_confidential');
   });
 
+  it('does not offer a developer a lower classification', async () => {
+    session.role = 'developer';
+
+    try {
+      renderRoute(<EditorPage />, '/articles/pool-exhausted/edit');
+      await waitFor(() => expect(screen.getByText('Edit article')).toBeTruthy());
+
+      // The article is client internal, so general knowledge is a
+      // lowering, and a lowering is a curator's decision. The API refuses
+      // it, so the option is not offered either.
+      const classification = screen.getByLabelText('Classification') as HTMLSelectElement;
+      const lower = classification.querySelector<HTMLOptionElement>(
+        'option[value="general_knowledge"]',
+      );
+      const higher = classification.querySelector<HTMLOptionElement>('option[value="secret"]');
+
+      expect(lower?.disabled).toBe(true);
+      expect(higher?.disabled).toBe(false);
+      expect(screen.getByText(/lowering the classification/)).toBeTruthy();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
+  it('lets an editor lower the classification', async () => {
+    session.role = 'editor';
+
+    try {
+      renderRoute(<EditorPage />, '/articles/pool-exhausted/edit');
+      await waitFor(() => expect(screen.getByText('Edit article')).toBeTruthy());
+
+      const classification = screen.getByLabelText('Classification') as HTMLSelectElement;
+      const lower = classification.querySelector<HTMLOptionElement>(
+        'option[value="general_knowledge"]',
+      );
+
+      expect(lower?.disabled).toBe(false);
+      expect(screen.queryByText(/lowering the classification/)).toBeNull();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
   it('does not offer publishing on an edit', async () => {
     renderRoute(<EditorPage />, '/articles/pool-exhausted/edit');
     await waitFor(() => expect(screen.getByText('Edit article')).toBeTruthy());

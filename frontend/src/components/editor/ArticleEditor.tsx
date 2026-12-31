@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   canContribute,
+  canDeEscalateClassification,
   canEditArticle,
   type Article,
   type ArticleSummary,
@@ -205,6 +206,8 @@ export function ArticleEditor({
       set={form.set}
       setClient={form.setClient}
       classification={form.classification}
+      classificationFloor={article?.classification ?? null}
+      mayLowerClassification={canDeEscalateClassification(user?.role)}
       clients={clients}
       projects={projects}
       taxonomy={taxonomy}
