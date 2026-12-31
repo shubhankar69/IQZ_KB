@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -9,6 +10,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  *
  * The blocks of an article are replaced wholesale on every save, so this
  * table is written in one statement and read in one.
+ *
+ * A block is visible when the article it belongs to is, which is what the
+ * policies say and what the query here says as well.
  */
 @Injectable()
 export class ArticleCodeBlockRepository {
@@ -23,9 +27,13 @@ export class ArticleCodeBlockRepository {
   ): Promise<
     Array<{ id: string; position: number; language: string; content: string }>
   > {
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.article_code_blocks.findMany({
-        where: { deleted_at: null, article_id: articleId },
+        where: {
+          deleted_at: null,
+          article_id: articleId,
+          articles: { is: await articleScope(tx, user) },
+        },
         select: { id: true, position: true, language: true, content: true },
         orderBy: { position: 'asc' },
       }),

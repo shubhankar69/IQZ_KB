@@ -262,13 +262,22 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
       clientIds: [],
     };
 
+    /**
+     * The grants the readers carry.
+     *
+     * A real reader's request carries the clients they have been granted,
+     * and the read rules of the application are written against that
+     * list. A fixture that leaves it empty is a reader that cannot exist
+     * in production, and the suite would then be testing a rule nobody
+     * is subject to.
+     */
     author = {
       id: authorRow.id,
       keycloakSub: authorRow.keycloak_sub,
       email: authorRow.email,
       displayName: 'Author',
       role: 'developer',
-      clientIds: [],
+      clientIds: [clientId],
     };
 
     outsider = {
@@ -277,7 +286,7 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
       email: outsiderRow.email,
       displayName: 'Outsider',
       role: 'developer',
-      clientIds: [],
+      clientIds: [clientId],
     };
 
     /**

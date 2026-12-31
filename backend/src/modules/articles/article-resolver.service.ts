@@ -13,9 +13,9 @@ import { ArticleRepository } from './article.repository';
  * service, and depending on the whole thing to get one string out of it
  * is how two modules end up unable to be rearranged independently.
  *
- * The lookup runs under Row Level Security, so an article the user cannot
- * see is not found at all, which is the right answer for a slug that
- * belongs to somebody else.
+ * The lookup carries the read rules of the reader, so an article the user
+ * cannot see is not found at all, which is the right answer for a slug
+ * that belongs to somebody else.
  *
  * Some callers need more than the id: the discussion on an article has
  * to know how the article is classified before it can say anything, and

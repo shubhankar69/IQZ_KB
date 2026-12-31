@@ -30,8 +30,8 @@ export class ClientsService {
   /**
    * Clients the user may see. Admins and editors see all; everyone else
    * sees only the clients they have been granted. The rule is the
-   * database's: the read policy on `clients` decides, so this method has
-   * no filter of its own to get wrong.
+   * repository's: it carries the read rules of the reader, so this method
+   * has no filter of its own to get wrong.
    */
   async listForUser(user: AuthenticatedUser): Promise<ClientSummary[]> {
     return this.list(user, { includeRetired: false });
@@ -213,7 +213,19 @@ export class ClientsService {
     return { ok: true, removedProjects: projectCount };
   }
 
+  /**
+   * The client, if the caller may see it.
+   *
+   * A client the caller may not see is not found, rather than refused:
+   * the answer says nothing about whether it exists, which is the same
+   * answer the list of clients gives.
+   */
   async requireClient(user: AuthenticatedUser, clientId: string): Promise<void> {
+    // A value that is not a uuid is not a client. Compared against a
+    // `uuid` column it would fail inside Postgres, which is a 500 rather
+    // than the 404 that says what was wrong.
+    if (!isUuid(clientId)) throw new NotFoundException('Client not found');
+
     if (!(await this.clients.exists(user, clientId))) {
       throw new NotFoundException('Client not found');
     }

@@ -434,11 +434,11 @@ export class AttachmentsService {
    * An attachment the caller is allowed to change.
    *
    * A file belongs to whoever uploaded it. The article it hangs off is
-   * not the same thing: the article read policy admits any published
-   * article to any signed-in user, so the article being visible says
-   * nothing about who may write the attachment on it. Without this check
-   * a user with no grant on a client could overwrite another user's
-   * extracted text and delete their file.
+   * not the same thing: being able to see an article says nothing about
+   * who may write the attachment on it, because a reader of a client's
+   * articles is not one of that client's contributors. Without this check
+   * a reader could overwrite another user's extracted text and delete
+   * their file.
    *
    * An administrator may write any attachment, because the admin console
    * is there to deal with the ones that need attention.

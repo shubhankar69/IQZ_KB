@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { ClientSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope, clientScope, projectScope } from '../../db/visibility';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -32,6 +33,11 @@ function isRecordNotFound(error: unknown): boolean {
  * and the console has to be able to say so before the attempt rather than
  * after the refusal.
  *
+ * The counts are the counts this reader may see. A client with articles
+ * the reader cannot read holds fewer articles for them, and a count that
+ * disagreed with the listing would be a number about a client that is not
+ * there.
+ *
  * The repository knows about rows. What a client means, and who may
  * delete one, belongs to the service.
  */
@@ -47,10 +53,22 @@ export class ClientRepository {
     options: { includeRetired: boolean },
   ): Promise<ClientWithCounts[]> {
     return withUser(this.db, user.id, async (tx) => {
+      /**
+       * The articles this reader may see.
+       *
+       * The count is a relation count, so it is filtered by the rule
+       * rather than by the policies: a count that included an article
+       * the reader cannot open would be a count of nothing.
+       */
+      const articles = await articleScope(tx, user);
+
       const rows = await tx.clients.findMany({
-        where: options.includeRetired
-          ? { deleted_at: null }
-          : { deleted_at: null, is_active: true },
+        where: {
+          ...(options.includeRetired
+            ? { deleted_at: null }
+            : { deleted_at: null, is_active: true }),
+          AND: [clientScope(user)],
+        },
         orderBy: { name: 'asc' },
         select: {
           id: true,
@@ -61,7 +79,7 @@ export class ClientRepository {
           _count: {
             select: {
               projects: { where: { deleted_at: null } },
-              articles: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null, AND: [articles] } },
             },
           },
         },
@@ -82,9 +100,11 @@ export class ClientRepository {
     user: AuthenticatedUser,
     id: string,
   ): Promise<ClientWithCounts | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
-      tx.clients.findFirst({
-        where: { deleted_at: null, id },
+    const row = await withUser(this.db, user.id, async (tx) => {
+      const articles = await articleScope(tx, user);
+
+      return tx.clients.findFirst({
+        where: { deleted_at: null, id, AND: [clientScope(user)] },
         select: {
           id: true,
           slug: true,
@@ -94,12 +114,12 @@ export class ClientRepository {
           _count: {
             select: {
               projects: { where: { deleted_at: null } },
-              articles: { where: { deleted_at: null } },
+              articles: { where: { deleted_at: null, AND: [articles] } },
             },
           },
         },
-      }),
-    );
+      });
+    });
 
     if (!row) return undefined;
 
@@ -121,7 +141,7 @@ export class ClientRepository {
   ): Promise<{ id: string; name: string } | undefined> {
     const row = await withUser(this.db, user.id, (tx) =>
       tx.clients.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, AND: [clientScope(user)] },
         select: { id: true, name: true },
       }),
     );
@@ -204,7 +224,7 @@ export class ClientRepository {
   async exists(user: AuthenticatedUser, id: string): Promise<boolean> {
     const row = await withUser(this.db, user.id, (tx) =>
       tx.clients.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, AND: [clientScope(user)] },
         select: { id: true },
       }),
     );
@@ -223,11 +243,12 @@ export class ClientRepository {
    * than assuming.
    */
   async countArticles(user: AuthenticatedUser, clientId: string): Promise<number> {
-    return withUser(this.db, user.id, (tx) =>
+    return withUser(this.db, user.id, async (tx) =>
       tx.articles.count({
         where: {
           deleted_at: null,
           OR: [{ client_id: clientId }, { projects: { client_id: clientId } }],
+          AND: [await articleScope(tx, user)],
         },
       }),
     );
@@ -239,7 +260,7 @@ export class ClientRepository {
   async countProjects(user: AuthenticatedUser, clientId: string): Promise<number> {
     return withUser(this.db, user.id, (tx) =>
       tx.projects.count({
-        where: { client_id: clientId, deleted_at: null },
+        where: { client_id: clientId, deleted_at: null, AND: [projectScope(user)] },
       }),
     );
   }

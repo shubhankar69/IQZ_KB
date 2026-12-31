@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { displayNamesIn } from '../../db/display-names';
 import { createStamp } from '../../db/audit-columns';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -10,6 +11,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  *
  * Every write to an article snapshots the row, so this table is the
  * history: what the article said, revision by revision.
+ *
+ * A revision is visible when the article it belongs to is, which is what
+ * the policies say and what the query here says as well.
  */
 @Injectable()
 export class ArticleRevisionRepository {
@@ -31,7 +35,11 @@ export class ArticleRevisionRepository {
   > {
     return withUser(this.db, user.id, async (tx) => {
       const rows = await tx.article_revisions.findMany({
-        where: { deleted_at: null, article_id: articleId },
+        where: {
+          deleted_at: null,
+          article_id: articleId,
+          articles: { is: await articleScope(tx, user) },
+        },
         select: {
           revision: true,
           edit_summary: true,

@@ -38,21 +38,27 @@ const penalties = { outdated: 0.5 };
 /** The developer doing the search, whose own verdict each result carries. */
 const READER_ID = '22222222-2222-2222-2222-222222222222';
 
+/** A client the reader has been granted. */
+const GRANTED_CLIENT = '44444444-4444-4444-4444-444444444444';
+
 /**
  * The reader, as the search sees them.
  *
  * An ordinary developer, so the secret-article scope applies to the query
- * these tests compile.
+ * these tests compile, and so does the read rules: a developer sees the
+ * clients they have been granted and not the ones they have not.
  */
 const READER = {
   id: READER_ID,
   role: 'developer',
+  clientIds: [GRANTED_CLIENT],
 } as unknown as AuthenticatedUser;
 
 /** A curator, who may discover every secret article. */
 const CURATOR = {
   id: READER_ID,
   role: 'editor',
+  clientIds: [],
 } as unknown as AuthenticatedUser;
 
 /**

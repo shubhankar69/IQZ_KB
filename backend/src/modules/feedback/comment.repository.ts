@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { CommentSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScope } from '../../db/visibility';
 import { createStamp, deleteStamp } from '../../db/audit-columns';
 import { displayNames } from '../../db/display-names';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -12,7 +13,11 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * The repository returns rows. It does not decide what a comment looks
  * like in the API: that belongs to the service above it. It does resolve
  * the writers' names, because that is a read, and the read is subject to
- * the same Row Level Security as the rest.
+ * the same rules as the rest.
+ *
+ * A comment is visible when the article it hangs off is. That is what the
+ * policies say, and it is what the queries here say as well: a comment on
+ * an article the reader may not open is not found.
  */
 @Injectable()
 export class CommentRepository {
@@ -47,13 +52,15 @@ export class CommentRepository {
     articleId: string,
   ): Promise<{ rows: CommentSelect[]; total: number }> {
     return withUser(this.db, user.id, async (tx) => {
+      const articles = { is: await articleScope(tx, user) };
+
       const rows = await tx.comments.findMany({
-        where: { deleted_at: null, article_id: articleId },
+        where: { deleted_at: null, article_id: articleId, articles },
         orderBy: { created_at: 'asc' },
       });
 
       const total = await tx.comments.count({
-        where: { deleted_at: null, article_id: articleId },
+        where: { deleted_at: null, article_id: articleId, articles },
       });
 
       return { rows, total };
@@ -63,13 +70,13 @@ export class CommentRepository {
   /**
    * One comment, if the reader may see it.
    *
-   * The read policy admits a comment when its article is visible, so a
+   * The read rules admit a comment when its article is visible, so a
    * comment on an article the reader cannot open is not found here.
    */
   async findById(user: AuthenticatedUser, id: string): Promise<CommentSelect | undefined> {
-    const row = await withUser(this.db, user.id, (tx) =>
+    const row = await withUser(this.db, user.id, async (tx) =>
       tx.comments.findFirst({
-        where: { deleted_at: null, id },
+        where: { deleted_at: null, id, articles: { is: await articleScope(tx, user) } },
       }),
     );
 

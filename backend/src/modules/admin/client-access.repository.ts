@@ -54,8 +54,8 @@ export class ClientAccessRepository {
       /**
        * The grants whose client is readable.
        *
-       * The relation is a second query, and it is subject to the
-       * `clients` read policy, so a client this reader may not see comes
+       * The relation is a second query, and it is subject to the read
+       * rules of the reader, so a client this reader may not see comes
        * back as null while the grant that points at it still comes back.
        *
        * The query used to make the join itself, and a join drops the

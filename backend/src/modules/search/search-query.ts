@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { SEARCH_DEFAULTS, type SearchFilters } from '../../shared';
 import { HIGHLIGHT_END, HIGHLIGHT_OPTIONS, HIGHLIGHT_START } from './excerpt';
+import { articleScopeSql, clientScopeSql, projectScopeSql } from '../../db/visibility';
 import { seesEverySecret, secretScopeSql } from '../articles/secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import type { ClassifiedQuery } from './search.types';
@@ -162,6 +163,17 @@ function matchedCte(
   if (!seesEverySecret(reader)) {
     conditions.push(secretScopeSql(reader, 'a'));
   }
+
+  /**
+   * The articles this reader may see.
+   *
+   * The rule is applied to the matched set, and the matched set is what
+   * the results, the three facets and the total are all read from. So
+   * applying it here is what makes them agree: a search that matched a
+   * quarter of the corpus is a quarter of the corpus this reader may
+   * see, and the facets count the same rows the results list.
+   */
+  conditions.push(articleScopeSql(reader, 'a'));
 
   const filterSql =
     conditions.length > 0
@@ -326,7 +338,7 @@ function scoreExpression(
  * keep the order of its branches. The ordering of a branch belongs to
  * the branch, so the branch states it and the union sorts on it.
  */
-function facetCtes(): Prisma.Sql {
+function facetCtes(reader: AuthenticatedUser): Prisma.Sql {
   return Prisma.sql`
     tag_facets AS (
       SELECT
@@ -349,6 +361,7 @@ function facetCtes(): Prisma.Sql {
         row_number() OVER (ORDER BY count(DISTINCT m.id)::int DESC) AS ord
       FROM matched m
       JOIN clients c ON c.id = m.client_id
+      WHERE ${clientScopeSql(reader, 'c')}
       GROUP BY c.id, c.name
       ORDER BY count(DISTINCT m.id)::int DESC
       LIMIT 20
@@ -361,6 +374,7 @@ function facetCtes(): Prisma.Sql {
         row_number() OVER (ORDER BY count(DISTINCT m.id)::int DESC) AS ord
       FROM matched m
       JOIN projects p ON p.id = m.project_id
+      WHERE ${projectScopeSql(reader, 'p')}
       GROUP BY p.id, p.name
       ORDER BY count(DISTINCT m.id)::int DESC
       LIMIT 20
@@ -449,7 +463,7 @@ export function searchQuery(
         pg.ord
       FROM page pg
     ),
-    ${facetCtes()},
+    ${facetCtes(reader)},
     totals AS (
       SELECT count(*)::int AS total FROM matched
     )
