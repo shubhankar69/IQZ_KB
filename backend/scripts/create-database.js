@@ -25,19 +25,12 @@ const path = require('path');
 
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
-const { assertNotProduction, describeError, redact, summarize } = require('./lib/guard');
+const { assertNotProduction, describeError } = require('./lib/guard');
+const { connectAsSuperuser, connectionFailureHint, adminConnectionParts } = require('./lib/admin-connection');
 
 assertNotProduction('create-database.js');
 
-const { Client } = require('pg');
-
 const DB_NAME = process.env.DB_NAME || 'iqz_kb';
-
-const adminUrl =
-  process.env.DB_ADMIN_URL ||
-  `postgres://${encodeURIComponent(process.env.DB_USERNAME || 'postgres')}:${encodeURIComponent(
-    process.env.DB_PASSWORD || 'postgres',
-  )}@${process.env.DB_HOST || 'localhost'}:${process.env.DB_PORT || 5432}/postgres`;
 
 const APP_ROLE = process.env.DB_APP_ROLE || 'iqz_app';
 const APP_ROLE_PASSWORD = process.env.DB_APP_ROLE_PASSWORD || 'iqz_app_dev';
@@ -93,24 +86,9 @@ async function ensureRole(client, name, password, bypassRls) {
 }
 
 async function main() {
-  const client = new Client({ connectionString: adminUrl });
-
-  await client.connect();
+  const { client } = await connectAsSuperuser('db:create');
 
   try {
-    const whoami = await client.query('SELECT current_user, usesuper FROM pg_user WHERE usename = current_user');
-    const [me] = whoami.rows;
-
-    if (!me?.usesuper) {
-      console.error(
-        '\nThe connection role is not a superuser.\n' +
-          'Creating the database and the application roles needs superuser rights.\n' +
-          'Re-run with a superuser, e.g.:\n\n' +
-          '  DB_ADMIN_URL=postgres://<user>:<password>@localhost:5432/postgres npm run db:create\n',
-      );
-      process.exit(1);
-    }
-
     console.log('Connected as a superuser.');
 
     // ---- Roles ---------------------------------------------------------
@@ -146,6 +124,31 @@ async function main() {
 
     console.log(`Granted CONNECT on "${DB_NAME}".`);
 
+    /**
+     * The environment file, with the values this machine actually uses.
+     *
+     * The superuser's password is left out, because a script that prints a
+     * password puts it in a terminal scrollback, a log, and a screenshot.
+     * Everything else is here, because it is the same on every machine and
+     * getting it wrong is how a setup ends up pointing the application at
+     * the wrong database.
+     */
+    const parts = adminConnectionParts();
+
+    console.log('\nPut these in backend/.env:');
+    console.log('');
+    console.log(
+      `  DATABASE_URL=postgres://${APP_ROLE}:${APP_ROLE_PASSWORD}@${parts.host}:${parts.port}/${DB_NAME}`,
+    );
+    console.log(
+      `  DATABASE_MIGRATION_URL=postgres://${parts.username}:<the superuser's password>@${parts.host}:${parts.port}/${DB_NAME}`,
+    );
+    console.log(
+      `  IDENTITY_DATABASE_URL=postgres://${IDENTITY_ROLE}:${IDENTITY_ROLE_PASSWORD}@${parts.host}:${parts.port}/${DB_NAME}`,
+    );
+    console.log('\nThe migration connection is the superuser, because the');
+    console.log('migrations create the extensions, the tables and the policies.');
+
     console.log('\nDone. Next:');
     console.log('  npm run db:migrate');
     console.log('  npm run db:seed');
@@ -157,16 +160,7 @@ async function main() {
 main().catch((error) => {
   console.error('\nFailed to create the database:\n');
   console.error(describeError(error).message);
-
-  if (error.code === 'ECONNREFUSED') {
-    console.error('\nIs PostgreSQL running on the host and port in DB_ADMIN_URL?');
-  }
-  if (error.code === '28P01') {
-    console.error('\nAuthentication failed. Check the username and password.');
-  }
-  if (error.code === '42501') {
-    console.error('\nPermission denied. The connection role needs superuser rights.');
-  }
+  console.error(connectionFailureHint(error));
 
   process.exit(1);
 });

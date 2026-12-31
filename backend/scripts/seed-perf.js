@@ -25,6 +25,14 @@
  *   users                           keycloak_sub begins with `perf-`
  *   tags                            created_by points at the perf admin
  *
+ * Running it again replaces the corpus rather than adding to it, in both
+ * modes. The slugs are derived from the archetype and the index, so a
+ * second run writes the same ones; the rows of the previous run are
+ * removed first and the children go with them, through the foreign keys.
+ * With the default `--reset=true` the whole corpus goes, including the
+ * rows this run does not write. With `--reset=false` only the rows this
+ * run touches are replaced, and the rest of the corpus is left alone.
+ *
  * Usage:
  *
  *   npm run db:seed:perf
@@ -37,7 +45,7 @@
  *   PERF_SEARCHES    number of search queries to generate  (default 2500)
  *   PERF_BOOKMARKS   number of bookmarks to generate       (default 400)
  *   PERF_SEED        PRNG seed: same seed, same corpus   (default 20241124)
- *   PERF_RESET       remove previously generated data      (default true)
+ *   PERF_RESET       remove the whole previous corpus     (default true)
  */
 const path = require('path');
 const { createHash } = require('crypto');
@@ -2179,15 +2187,45 @@ async function insertManyIgnore(client, table, columns, rows, chunkSize = 250) {
   }
 }
 
+/**
+ * The `ON CONFLICT` clause for a table with a unique key.
+ *
+ * The unique keys on the generated tables are partial: a slug is unique
+ * among the rows that are not deleted, and the index says so. Postgres
+ * only uses such an index when the predicate is part of the conflict
+ * target, so the predicate is part of the option rather than something
+ * inferred from the table.
+ *
+ * The columns of the key are left out of the assignments: they are the
+ * key, and they cannot be assigned from the row that collided with it.
+ */
+function conflictClause(onConflict, columns) {
+  const targets = onConflict.target
+    .replace(/[()]/g, '')
+    .split(',')
+    .map((column) => column.trim());
+
+  const assignments = columns
+    .filter((column) => !targets.includes(column))
+    .map((column) => `${column} = EXCLUDED.${column}`)
+    .join(', ');
+
+  const predicate = onConflict.where ? ` WHERE ${onConflict.where}` : '';
+
+  return ` ON CONFLICT (${onConflict.target})${predicate} DO UPDATE SET ${assignments}`;
+}
+
 async function insertManyReturning(
   client,
   table,
   columns,
   rows,
   returning,
-  chunkSize = 200,
+  { chunkSize = 200, onConflict = null } = {},
 ) {
   const out = [];
+  const conflict = onConflict ? conflictClause(onConflict, columns) : '';
+
   for (let i = 0; i < rows.length; i += chunkSize) {
     const slice = rows.slice(i, i + chunkSize);
     const values = [];
@@ -2202,7 +2240,7 @@ async function insertManyReturning(
     }
 
     const result = await client.query(
-      `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${values.join(', ')} RETURNING ${returning}`,
+      `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${values.join(', ')}${conflict} RETURNING ${returning}`,
       params,
     );
     out.push(...result.rows.map((r) => r[returning]));
@@ -2261,6 +2299,23 @@ async function seed() {
 
     if (CONFIG.reset) {
       await reset(client);
+    } else {
+      /**
+       * The audit rows of a previous run are taken away the same way the
+       * full reset takes them away.
+       *
+       * The audit log is append-only, and the removal goes through the one
+       * function the trigger allows rather than through a plain DELETE,
+       * which is what reset() does and what keeps this script from being
+       * a back door into the log.
+       */
+      const purged = await client.query(
+        'SELECT app_purge_audit_log_for_subject_prefix($1) AS removed',
+        [PREFIX],
+      );
+      console.log(
+        `  removed ${purged.rows[0]?.removed ?? 0} audit row(s) of the generated users`,
+      );
     }
 
     // --- users ------------------------------------------------------------
@@ -2281,6 +2336,9 @@ async function seed() {
         },
       ],
       'id',
+      // The generated users are reused rather than duplicated, so a run
+      // that keeps what was there before does not fail on their key.
+      { onConflict: { target: 'keycloak_sub' } },
     );
     perfUsers.push({ id: adminId[0], role: 'admin' });
 
@@ -2315,6 +2373,7 @@ async function seed() {
       ['keycloak_sub', 'email', 'display_name', 'role', 'identity_role'],
       userRows,
       'id',
+      { onConflict: { target: 'keycloak_sub' } },
     );
 
     userIds.forEach((id, index) => {
@@ -2351,6 +2410,7 @@ async function seed() {
       ['slug', 'name', 'description'],
       newClientRows,
       'id',
+      { onConflict: { target: 'slug', where: 'deleted_at IS NULL' } },
     );
 
     newClientRows.forEach((row, index) => {
@@ -2393,6 +2453,7 @@ async function seed() {
       ['client_id', 'slug', 'name', 'description', 'repo_url', 'tech_stack', 'status'],
       newProjectRows,
       'id',
+      { onConflict: { target: 'client_id, slug', where: 'deleted_at IS NULL' } },
     );
 
     newProjectRows.forEach((row, index) => {
@@ -2488,6 +2549,7 @@ async function seed() {
       ['slug', 'display_name', 'kind', 'is_canonical', 'created_by'],
       tagRows,
       'id',
+      { onConflict: { target: 'slug', where: 'deleted_at IS NULL' } },
     );
 
     tagRows.forEach((row, index) => tagIdBySlug.set(row.slug, newTagIds[index]));
@@ -2620,6 +2682,25 @@ async function seed() {
       articleRows.push(row);
       articlePlan.push({ row, blocks, archetype, project, author });
     }
+
+    /**
+     * The articles of this run replace the ones a previous run generated,
+     * rather than sitting beside them.
+     *
+     * The slugs are derived from the archetype and the index, so a second
+     * run writes the same slugs and would collide with them. The rows are
+     * removed first, and their children go with them: the code blocks, the
+     * tags, the revisions, the verifications, the comments, the bookmarks
+     * and the impressions all belong to the article, and the foreign keys
+     * remove them with it.
+     *
+     * Only the articles this run writes are removed. Anything else the
+     * previous run left is left alone, which is what `--reset=false` is
+     * for.
+     */
+    await client.query('DELETE FROM articles WHERE slug = ANY($1::text[])', [
+      articleRows.map((row) => row.slug),
+    ]);
 
     const articleIds = await insertManyReturning(
       client,
@@ -2990,6 +3071,13 @@ async function seed() {
         created_at: daysAgo(randInt(0, 90)),
       });
     }
+
+    /**
+     * The searches of a previous run are removed first, so a re-run
+     * replaces the history rather than adding to it. The impressions hang
+     * off the searches and go with them.
+     */
+    await client.query(`DELETE FROM search_queries WHERE filters->>'seed' = 'perf'`);
 
     const searchIds = await insertManyReturning(
       client,

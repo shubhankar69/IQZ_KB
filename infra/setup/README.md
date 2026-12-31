@@ -3,6 +3,11 @@
 Use this when PostgreSQL and Keycloak are already running on the machine and
 you do not want IQZ KB's own containers to fight them for the ports.
 
+> **On Windows:** [docs/WINDOWS_SETUP.md](../../docs/WINDOWS_SETUP.md) is
+> this procedure in one place, in PowerShell, for a machine that already has
+> PostgreSQL and Node.js. It also covers running Keycloak and MinIO as
+> ordinary programs rather than containers.
+
 Assumes:
 
 - PostgreSQL reachable at `localhost:5432`, superuser `postgres` / `postgres`
@@ -25,14 +30,23 @@ superuser differs:
 DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:create   # from backend/
 ```
 
-It is idempotent, so running it twice is safe.
+It is idempotent, so running it twice is safe. It needs the backend's
+dependencies installed, so run `npm install` in `backend/` first.
 
-If you would rather not use npm, the equivalent SQL is in
+`npm run db:info` says what the server has: its version, the databases, and
+whether the two roles the application expects are there. It reads and writes
+nothing.
+
+If you would rather apply the SQL by hand, the equivalent is in
 `infra/setup/postgres-bootstrap.sql`:
 
 ```bash
 psql -U postgres -h localhost -f infra/setup/postgres-bootstrap.sql
 ```
+
+The script is there for the machines that have the command line client. The
+npm script does the same work without it, and `pg` is already a dependency
+of the application.
 
 **Do not point the application at `postgres://postgres:postgres@…` as its
 runtime role.** The `postgres` role is a superuser, and a superuser bypasses
@@ -103,17 +117,25 @@ No realm overwrite, so nothing that already exists is touched.
 | `dev@iqz.test` | `dev123` | developer | client-acme |
 | `viewer@iqz.test` | `viewerpass123` | viewer | client-acme |
 
-### Option B: A dedicated `iqz-kb` realm
+### Option B: The exported `dev-realm`
 
-Cleaner separation from the Restaurant project's `dev-realm`, and nothing
-existing is overwritten.
+Nothing existing is overwritten, and the realm comes with the client, the
+scopes, the groups and the test users in it.
 
 1. Go to `http://localhost:8080/admin/master/console/#/master/realms`
 2. Realm dropdown → **Import realm** → upload
    `infra/docker/keycloak/realm-export.json`
 
-That creates the realm, the client, the scopes, the roles, the groups and the
-test users in one step.
+That creates the realm, the client, the scopes, the groups and the test users
+in one step.
+
+> The export carries the four users and the client roles they are meant to
+> hold, but it defines no client roles at all: the `roles` block in the
+> export holds the realm roles and nothing else. So the roles have to be
+> created before the assignments mean anything, and `keycloak-setup.mjs`
+> creates them and assigns them, idempotently. Run it after the import,
+> which is what step 6.4 of
+> [docs/WINDOWS_SETUP.md](../../docs/WINDOWS_SETUP.md) does.
 
 > **On re-import over an existing realm:** Keycloak's export does not reliably
 > round-trip password hashes, so re-importing can leave existing users
@@ -129,6 +151,13 @@ test users in one step.
 > KC_DB_URL: jdbc:postgresql://postgres:5432/iqz_keycloak
 > KC_DB_USERNAME: postgres
 > KC_DB_PASSWORD: postgres
+> ```
+>
+> The database it needs is created by a script, so the PostgreSQL command
+> line client is not needed for it either:
+>
+> ```bash
+> npm run db:create-keycloak   # from backend/
 > ```
 
 ### If you want to script the merge
@@ -160,10 +189,16 @@ DATABASE_MIGRATION_URL=postgres://postgres:postgres@localhost:5432/iqz_kb
 IDENTITY_DATABASE_URL=postgres://iqz_identity:iqz_identity_dev@localhost:5432/iqz_kb
 
 KEYCLOAK_BASE_URL=http://localhost:8080
-KEYCLOAK_REALM=iqz-kb          # or dev-realm, if you used option A
+KEYCLOAK_REALM=dev-realm        # the realm the export creates, or the one
+                                # you added the client to (option A)
 KEYCLOAK_CLIENT_ID=iqz-kb-web
 KEYCLOAK_EXPECTED_AUDIENCE=iqz-kb-web
 ```
+
+The realm name has to be the same in `backend/.env` and `frontend/.env`: the
+SPA signs in against Keycloak itself and the API checks the tokens that come
+back, so a mismatch between the two files is a sign-in that appears to work
+and then fails on every request.
 
 `KEYCLOAK_EXPECTED_AUDIENCE` must match the `aud` claim Keycloak puts in the
 access token. If sign-in appears to work but every API call returns 401,
@@ -178,7 +213,12 @@ cd backend && npm run infra:minio
 ```
 
 That is the only container IQZ KB needs when PostgreSQL and Keycloak are
-already provided.
+already provided. On a machine with no container runtime, MinIO runs as a
+single binary; the Windows guide in
+[docs/WINDOWS_SETUP.md](../../docs/WINDOWS_SETUP.md) has the commands.
+
+Attachments are the only thing that needs it: without MinIO the API starts
+and everything except attachments works.
 
 ## 5. Run
 

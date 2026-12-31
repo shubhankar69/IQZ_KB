@@ -41,9 +41,12 @@ in [§15 of the architecture document](docs/ARCHITECTURE.md#15-engineering-princ
 - Node.js 20.11 or newer
 - Docker with Compose v2
 
+The Nest CLI does not have to be installed globally: the project carries it as
+a dev dependency, and `npm run dev` uses the copy in `node_modules`.
+
 ### One-time setup
 
-There are two ways to run it. Pick one.
+There are three ways to run it. Pick one.
 
 **A: Self-contained.** Docker provides PostgreSQL, Keycloak and MinIO.
 
@@ -104,6 +107,48 @@ DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:crea
 > and a superuser bypasses Row Level Security. The policies that keep a draft
 > out of another developer's view would never fire. The application uses a
 > separate non-superuser role instead.
+
+**C: Windows, with PostgreSQL and Node.js already installed.** No Docker, and
+the two services that are not PostgreSQL run as ordinary programs: Keycloak
+as a JDK and a zip, MinIO as a single binary. Follow
+[docs/WINDOWS_SETUP.md](docs/WINDOWS_SETUP.md) from the top; it is the whole
+procedure in one place, in PowerShell, with the commands in the order they
+are run and a table of what to do when something goes wrong.
+
+The short version:
+
+```powershell
+# 0. Your own superuser, once per window. The default is
+#    postgres://postgres:postgres@localhost:5432/postgres
+$env:DB_ADMIN_URL = "postgres://<superuser>:<password>@<host>:5432/postgres"
+
+# 1. The environment
+copy backend\.env.example backend\.env
+copy frontend\.env.example frontend\.env
+
+# 2. The code
+cd backend; npm install; cd ..
+cd frontend; npm install; cd ..
+
+# 3. The database and its two roles (idempotent, no psql needed).
+#    It prints the three lines to put in backend\.env.
+cd backend; npm run db:create; cd ..
+
+# 4. The schema and the data
+cd backend; npm run db:migrate; npm run db:seed; cd ..
+
+# 5. The simulated corpus, if you want a thousand articles to look at
+cd backend; npm run db:seed:perf; cd ..
+
+# 6. Keycloak: a JDK and a zip, with the realm imported from
+#    infra/docker/keycloak/realm-export.json
+
+# 7. The two apps, in two windows
+cd backend; npm run dev
+cd frontend; npm run dev
+```
+
+Open <http://localhost:5173> and sign in as `dev@iqz.test` / `dev123`.
 
 ### The schema and the client
 
@@ -216,6 +261,8 @@ Re-running it replaces the previous corpus rather than adding to it: the
 generated rows are marked (slugs begin with `perf-`, the users have a
 `perf-` subject, the generated tags record the generator as their creator),
 and a reset removes exactly those. The hand-written seed is untouched.
+`--reset=false` replaces only the rows the run writes and leaves the rest of
+the corpus alone.
 
 Then open http://localhost:5173 and sign in as `dev@iqz.test` / `dev123`.
 Browse lists every client, Search has facets to click, and Unmet demand has
@@ -356,7 +403,7 @@ PKCE flow needs a real browser.
 | http://localhost:3000/api/health | Liveness: the process is running |
 | http://localhost:3000/api/health/ready | Readiness: the database can be reached (`503` when it cannot) |
 | http://localhost:8080 | Keycloak admin console: sign in as the master-realm administrator (`KEYCLOAK_ADMIN_USERNAME`) |
-| http://localhost:8080/admin/master/console/#/master/realms | Realm list: import the `iqz-kb` realm here |
+| http://localhost:8080/admin/master/console/#/master/realms | Realm list: import the `dev-realm` realm here |
 | http://localhost:9001 | MinIO console (minioadmin / minioadmin) |
 
 `/api/metrics` is also there, and it is behind the admin role: the
@@ -648,6 +695,7 @@ iqz-kb/
    ├─ ARCHITECTURE.md          the full architecture plan
    ├─ API.md                   the HTTP surface, written out
    ├─ SCHEMA.md                database schema reference
+   ├─ WINDOWS_SETUP.md         setting it up on a new Windows machine
    ├─ LOGGING.md               the log contract: what each record means
    ├─ AUDIT.md                 the architecture and design audit, and its open findings
    ├─ SECURITY_AUDIT.md        the repository security review

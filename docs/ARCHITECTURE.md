@@ -796,7 +796,7 @@ access token. The API is an OAuth2 **resource server** for the application
 routes: it never issues tokens for them and never holds a client secret.
 The session itself is kept on the API side, in an HttpOnly cookie.
 
-1. Browser hits the React SPA, which redirects to Keycloak (`iqz-kb` realm).
+1. Browser hits the React SPA, which redirects to Keycloak (`dev-realm` realm).
 2. Keycloak authenticates the user: **Google Workspace is federated as an OIDC identity provider**, so corporate accounts and their MFA are used. Keycloak owns roles and client groups; Google owns authentication.
 3. Keycloak redirects back to `/login` with an authorization code.
 4. The SPA validates the `state` parameter against `sessionStorage` (CSRF
