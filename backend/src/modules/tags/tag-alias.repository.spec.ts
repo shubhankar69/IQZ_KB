@@ -3,6 +3,7 @@ import { Client, Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
+import { withUtcTimeZone } from '../../db/prisma';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { TagAliasRepository } from './tag-alias.repository';
 
@@ -76,7 +77,7 @@ describe.skipIf(!hasDatabase)('the aliases that point at a tag', () => {
     aliasSlug = `an-alias-${Date.now()}`;
     otherAliasSlug = `another-alias-${Date.now()}`;
 
-    pool = new Pool({ connectionString: appUrl });
+    pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     repository = new TagAliasRepository(db);

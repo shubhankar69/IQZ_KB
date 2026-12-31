@@ -30,18 +30,40 @@ function sqlState(error: unknown): string | undefined {
     code?: unknown;
     meta?: {
       code?: unknown;
-      driverAdapterError?: { cause?: { code?: unknown }; originalCode?: unknown };
+      driverAdapterError?: {
+        cause?: { code?: unknown; originalCode?: unknown };
+        originalCode?: unknown;
+      };
     };
   };
 
   const adapter = candidate.meta?.driverAdapterError;
 
-  if (typeof adapter?.cause?.code === 'string') return adapter.cause.code;
-  if (typeof adapter?.originalCode === 'string') return adapter.originalCode;
+  /**
+   * The SQLSTATE, wherever the adapter put it.
+   *
+   * The adapter models the errors it knows, and a modelled error keeps
+   * the SQLSTATE in `cause.originalCode` and drops `cause.code`. An
+   * unmodelled one keeps both. So `originalCode` is asked for first:
+   * without it a unique violation raised by a raw statement reads as
+   * `P2010` and is not recognised as a unique violation at all.
+   */
+  const original = adapter?.cause?.originalCode ?? adapter?.originalCode;
+  if (typeof original === 'string') return original;
+
+  const code = adapter?.cause?.code;
+  if (typeof code === 'string') return code;
+
   if (typeof candidate.meta?.code === 'string') return candidate.meta.code;
 
-  // A code that is not one of Prisma's own is the SQLSTATE itself.
-  if (typeof candidate.code === 'string' && /^[0-9A-Z]{5}$/.test(candidate.code)) {
+  /**
+   * A SQLSTATE is five digits.
+   *
+   * Prisma's own codes are five characters too, so a shape that accepted
+   * either would let `P2010` be compared with `23505`, which is how a
+   * Prisma code ends up standing in for a SQLSTATE.
+   */
+  if (typeof candidate.code === 'string' && /^[0-9]{5}$/.test(candidate.code)) {
     return candidate.code;
   }
 
@@ -83,4 +105,36 @@ export function isUniqueViolation(error: unknown): boolean {
  */
 export function isInsufficientPrivilege(error: unknown): boolean {
   return sqlState(error) === '42501';
+}
+
+/**
+ * Whether the statement was cancelled because it ran too long.
+ *
+ * 57014 is `query_canceled`, and it is the answer the server gives when
+ * a statement hits the `statement_timeout`. The statement did not fail:
+ * it was stopped, and it can be run again.
+ *
+ * That is a different thing from a fault in the server, so it is
+ * answered with a 503 and a `Retry-After` rather than a 500. The
+ * timeout itself is set transaction-locally in `withUser`, so it covers
+ * the queries a reader waits for and leaves the maintenance sweeps alone.
+ */
+export function isStatementTimeout(error: unknown): boolean {
+  return sqlState(error) === '57014';
+}
+
+/**
+ * Whether the transaction was given up on because it ran too long.
+ *
+ * Prisma's own code for it is `P2028`. The transaction's lifetime is
+ * bounded separately from the statement's, so a statement that was
+ * stopped by the timeout arrives as a cancellation and a transaction
+ * that ran out of its own allowance arrives as this.
+ */
+export function isTransactionTimeout(error: unknown): boolean {
+  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2028') {
+    return true;
+  }
+
+  return false;
 }

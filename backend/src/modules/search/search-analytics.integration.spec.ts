@@ -3,6 +3,7 @@ import { Client, Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
+import { withUtcTimeZone } from '../../db/prisma';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { SearchAnalyticsRepository } from './search-analytics.repository';
 
@@ -77,7 +78,7 @@ describe.skipIf(!hasDatabase)('the search counters', () => {
      * application role for the test to be about the same thing the
      * application does.
      */
-    pool = new Pool({ connectionString: appUrl });
+    pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     repository = new SearchAnalyticsRepository(db);
 

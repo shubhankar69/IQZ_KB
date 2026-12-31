@@ -4,6 +4,7 @@ import { Client, Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
+import { withUtcTimeZone } from '../../db/prisma';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { withUser } from '../../db/database';
 import { ArticleRepository } from './article.repository';
@@ -137,7 +138,7 @@ describe.skipIf(!hasDatabase)('the secret articles against a database', () => {
      * the thing under test, so the connection that runs them has to be
      * the one that is subject to them.
      */
-    pool = new Pool({ connectionString: appUrl });
+    pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     admin = new Client({ connectionString: migrationUrl });

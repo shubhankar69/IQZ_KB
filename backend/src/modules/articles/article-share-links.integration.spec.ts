@@ -4,6 +4,7 @@ import { Client, Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
+import { withUtcTimeZone } from '../../db/prisma';
 import { withUser } from '../../db/database';
 import { hashShareToken, newShareToken, runWithShareToken } from '../../common/share-token';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -96,7 +97,7 @@ describe.skipIf(!hasDatabase)('the share links against a database', () => {
      * The policies are what is under test, so the connection that runs
      * them has to be the one they apply to.
      */
-    pool = new Pool({ connectionString: appUrl });
+    pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     links = new ArticleShareLinkRepository(db);
 

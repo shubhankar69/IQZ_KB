@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { PinoLogger } from 'nestjs-pino';
 import type { AuditAction, AuditEntityType } from '../shared';
 import { describeError } from '../common/logging/sanitize';
@@ -51,9 +51,21 @@ export class AuditService {
    * returns, so an insert that asked for the id back would fail for
    * every caller who is not one. See migration 025.
    *
-   * `createMany` is what does that. `create` returns the row it made,
-   * which is the same thing as asking for it back, and it would fail for
-   * the same reason.
+   * The statement is written out rather than built by the query builder,
+   * for two reasons that point the same way.
+   *
+   * The first is the returning clause. `create` returns the row it made,
+   * which is the same thing as asking for it back, and `createMany`
+   * returns a count and nothing else.
+   *
+   * The second is the timestamp. Prisma evaluates `@default(now())` on
+   * the client and sends the value, so the row would be stamped with
+   * the clock of the host the application runs on. The audit trail is
+   * ordered by that column and the retention cutoff is computed against
+   * it, so a host with a skewed clock reorders the trail and shifts what
+   * gets purged. Leaving `created_at` out of the statement lets the
+   * column's default apply, which is the database's clock, and that is
+   * what the log was written with before the port.
    */
   async record(
     actorId: string | null,
@@ -62,15 +74,9 @@ export class AuditService {
     entityId: string | null,
     meta: Record<string, unknown> = {},
   ): Promise<void> {
-    await this.db.audit_log.createMany({
-      data: {
-        actor_id: actorId,
-        action,
-        entity_type: entityType,
-        entity_id: entityId,
-        meta: meta as Prisma.InputJsonValue,
-      },
-    });
+    await this.db.$executeRaw`
+      insert into audit_log (actor_id, action, entity_type, entity_id, meta)
+      values (${actorId}, ${action}, ${entityType}, ${entityId}, ${JSON.stringify(meta)}::jsonb)`;
   }
 
   /**

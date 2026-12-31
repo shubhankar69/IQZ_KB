@@ -31,27 +31,55 @@ import { describeDatabaseError, sanitizeLogText } from '../common/logging/saniti
  * afterwards, because the startup options are applied before the session
  * can run a statement, and a `SET` sent afterwards is a statement that
  * races the first query the application makes.
+ *
+ * A connection string this cannot do is refused rather than passed
+ * through. A connection string it cannot read is one whose session would
+ * quietly not be UTC, and the failure that follows is a timestamp
+ * nobody notices until it is in the audit trail.
  */
-function withUtcTimeZone(connectionString: string): string {
-  const setting = '-c timezone=UTC';
+export function withUtcTimeZone(connectionString: string): string {
+  let url: URL;
 
   try {
-    const url = new URL(connectionString);
-    const existing = url.searchParams.get('options');
-
-    if (!existing) {
-      url.searchParams.set('options', setting);
-    } else if (!existing.includes('timezone=')) {
-      url.searchParams.set('options', `${existing} ${setting}`);
-    }
-
-    return url.toString();
+    url = new URL(connectionString);
   } catch {
-    // A connection string that is not a URL is left alone. The setting
-    // then does not apply, which is a wrong timestamp rather than a
-    // failed connection.
-    return connectionString;
+    /**
+     * A libpq keyword/value string (`host=... dbname=...`) cannot carry
+     * the setting, and a session that is not UTC stores every timestamp
+     * the application writes 5h30m in the past. The read-back hands the
+     * same wall clock back, so the two mistakes cancel and nothing says
+     * so. A loud failure here is worth an hour of somebody's afternoon.
+     */
+    throw new Error(
+      'The database connection string must be a postgres:// URL, so that the ' +
+        'session time zone can be set to UTC. A libpq keyword/value string ' +
+        'cannot carry it, and a session that is not UTC stores every ' +
+        'timestamp the application writes 5h30m in the past.',
+    );
   }
+
+  /**
+   * The timezone is forced, not merged.
+   *
+   * A connection string that already carries a timezone is either wrong
+   * (the adapter needs UTC) or harmless (it was UTC already), and in
+   * neither case is it a reason to leave the session where it is. Any
+   * other startup option is kept: an operator who set one meant it.
+   */
+  const existing = url.searchParams.get('options') ?? '';
+
+  const kept = existing
+    .replace(/(^|\s)-c\s+timezone=\S+/g, ' ')
+    .replace(/(^|\s)timezone=\S+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  url.searchParams.set(
+    'options',
+    [kept, '-c timezone=UTC'].filter(Boolean).join(' '),
+  );
+
+  return url.toString();
 }
 
 /**

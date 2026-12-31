@@ -39,6 +39,32 @@ class DatabaseLifecycle implements OnModuleInit, OnModuleDestroy {
           (error instanceof Error ? error.message : String(error)),
       );
     }
+
+    /**
+     * The session's time zone, checked rather than assumed.
+     *
+     * The pg adapter writes a timestamp as the wall clock of its UTC
+     * day, with no offset on it, and Postgres reads that literal in the
+     * session's time zone. In a session that is not UTC, the instant
+     * that lands on disk is not the instant the application meant.
+     *
+     * The error is invisible, because the same rule reads the value back
+     * and hands over the wall clock again. The two mistakes cancel, and
+     * the value on disk is the only thing that is wrong. So the one
+     * thing that would prevent it is checked here, at startup, where a
+     * refusal is cheap.
+     */
+    const [{ TimeZone: timeZone }] = await this.db.$queryRaw<
+      Array<{ TimeZone: string }>
+    >`show timezone`;
+
+    if (timeZone !== 'UTC') {
+      throw new Error(
+        `The database session time zone is "${timeZone}", not UTC. Every timestamp ` +
+          'the application writes would land in the wrong place, and the read-back ' +
+          'would hide it. Check DATABASE_URL.',
+      );
+    }
   }
 
   async onModuleDestroy(): Promise<void> {

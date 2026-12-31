@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConflictException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { ClientsService } from './clients.service';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
@@ -20,8 +21,24 @@ const user: AuthenticatedUser = {
   clientIds: [],
 };
 
-/** The error the driver raises when a unique index says no. */
-const uniqueViolation = Object.assign(new Error('duplicate key value'), { code: '23505' });
+/**
+ * The error the database raises when a unique index says no.
+ *
+ * It arrives in the shape the adapter builds: a Prisma code, with the
+ * SQLSTATE inside the driver's own error.
+ */
+const uniqueViolation = new Prisma.PrismaClientKnownRequestError(
+  'Unique constraint failed on the constraint: `clients_slug_unique`',
+  {
+    code: 'P2002',
+    clientVersion: '7.10.1',
+    meta: {
+      driverAdapterError: {
+        cause: { kind: 'UniqueConstraintViolation', originalCode: '23505' },
+      },
+    },
+  },
+);
 
 function build(create: () => Promise<never>) {
   const clients = { create };

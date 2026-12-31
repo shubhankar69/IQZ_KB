@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import type { PinoLogger } from 'nestjs-pino';
 import type { AppConfig } from '../../config/configuration';
@@ -230,12 +231,99 @@ describe('the filter that catches everything', () => {
 });
 
 /**
+ * A query that was stopped for running too long.
+ *
+ * The server cancelled it, so the statement did not fail. It is answered
+ * with a 503, because the caller can come back and ask again, and it is
+ * not recorded as a fault in the server, because it is not one.
+ */
+describe('a query that was stopped for running too long', () => {
+  it('answers with a 503 rather than a 500', async () => {
+    const { filter, reply, host } = build();
+
+    await filter.catch(cancelledStatement(), host);
+
+    expect(reply.mock.calls[0][2]).toBe(503);
+    expect(reply.mock.calls[0][1]).toMatchObject({ statusCode: 503 });
+  });
+
+  it('does not record it as a server error', async () => {
+    const { filter, logger, host } = build();
+
+    await filter.catch(cancelledStatement(), host);
+
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('records it as a timeout', async () => {
+    const { filter, logger, host } = build();
+
+    await filter.catch(cancelledStatement(), host);
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect((logger.warn as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({
+      event: 'http.request_timed_out',
+      outcome: 'timeout',
+      route: '/api/articles/:id',
+    });
+  });
+
+  it('answers a transaction that was given up on the same way', async () => {
+    const { filter, reply, host } = build();
+
+    await filter.catch(expiredTransaction(), host);
+
+    expect(reply.mock.calls[0][2]).toBe(503);
+  });
+});
+
+/**
+ * The error the server raises when it cancels a statement that has run
+ * for longer than the statement timeout allows.
+ */
+function cancelledStatement(): Error {
+  return new Prisma.PrismaClientKnownRequestError(
+    'Raw query failed. Code: 57014. Message: canceling statement due to statement timeout',
+    {
+      code: 'P2010',
+      clientVersion: '7.10.1',
+      meta: {
+        driverAdapterError: {
+          cause: { kind: 'postgres', code: '57014', originalCode: '57014' },
+        },
+      },
+    },
+  );
+}
+
+/**
+ * The error Prisma raises when a transaction outlives its allowance.
+ */
+function expiredTransaction(): Error {
+  return new Prisma.PrismaClientKnownRequestError(
+    'A commit cannot be executed on an expired transaction.',
+    { code: 'P2028', clientVersion: '7.10.1' },
+  );
+}
+
+/**
  * The error Postgres raises when a policy refuses a write.
+ *
+ * It arrives in the shape the adapter builds, which is not the shape the
+ * plain driver used to raise it in: the SQLSTATE is inside the driver's
+ * own error, and the error itself carries a Prisma code.
  */
 function insufficientPrivilege(): Error {
-  const error = new Error('new row violates row-level security policy for table "projects"');
-
-  Object.assign(error, { code: '42501' });
-
-  return error;
+  return new Prisma.PrismaClientKnownRequestError(
+    'new row violates row-level security policy for table "projects"',
+    {
+      code: 'P2039',
+      clientVersion: '7.10.1',
+      meta: {
+        driverAdapterError: {
+          cause: { kind: 'postgres', code: '42501', originalCode: '42501' },
+        },
+      },
+    },
+  );
 }

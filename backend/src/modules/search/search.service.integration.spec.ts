@@ -4,6 +4,7 @@ import { Client, Pool } from 'pg';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
+import { withUtcTimeZone } from '../../db/prisma';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { ArticleTagRepository } from '../tags/article-tag.repository';
 import { TagRepository } from '../tags/tag.repository';
@@ -37,7 +38,7 @@ describe.skipIf(!hasDatabase)('the search service against a database', () => {
   let user: AuthenticatedUser;
 
   beforeAll(async () => {
-    pool = new Pool({ connectionString: appUrl });
+    pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
 
     admin = new Client({ connectionString: migrationUrl });

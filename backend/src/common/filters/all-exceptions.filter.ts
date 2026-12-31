@@ -11,7 +11,11 @@ import { APP_CONFIG } from '../../config/config.module';
 import type { AppConfig } from '../../config/configuration';
 import { describeError } from '../logging/sanitize';
 import { routeOf } from '../logging/route';
-import { isInsufficientPrivilege } from '../../db/postgres-errors';
+import {
+  isInsufficientPrivilege,
+  isStatementTimeout,
+  isTransactionTimeout,
+} from '../../db/postgres-errors';
 import { RefusalException } from '../refusal';
 import { SecurityAuditLoggerService } from '../security-audit-logger.service';
 import type { RequestWithContext } from '../logging/request-context.middleware';
@@ -68,11 +72,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
      */
     const privilegeRefused = isInsufficientPrivilege(exception);
 
+    /**
+     * A statement that was stopped for running too long.
+     *
+     * The server cancelled it, which means the statement did not fail:
+     * it was running for longer than a query is allowed to run, and
+     * stopping it is the server doing its job. It is answered with a 503
+     * and a `Retry-After`, because the caller can come back and ask
+     * again, and it is not written to the error log as a fault in the
+     * server, because it is not one.
+     */
+    const timedOut = isStatementTimeout(exception) || isTransactionTimeout(exception);
+
     const status = privilegeRefused
       ? HttpStatus.FORBIDDEN
-      : exception instanceof HttpException
-        ? exception.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+      : timedOut
+        ? HttpStatus.SERVICE_UNAVAILABLE
+        : exception instanceof HttpException
+          ? exception.getStatus()
+          : HttpStatus.INTERNAL_SERVER_ERROR;
 
     /**
      * A refusal the application made itself.
@@ -128,7 +146,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
      * not an error: it is an answer, and the place that made it has
      * already written it down.
      */
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR && !timedOut) {
       this.logger.error({
         event: 'http.request_failed',
         outcome: 'error',
@@ -141,7 +159,28 @@ export class AllExceptionsFilter implements ExceptionFilter {
       });
     }
 
-    const body = this.bodyFor(exception, status, privilegeRefused);
+    /**
+     * A query that was stopped is a warning, not an error.
+     *
+     * It is worth knowing that it happened, because it means a corpus
+     * has grown past what the queries were designed for, or that one
+     * request was unlucky. It is not a fault in the server, so it does
+     * not go into the error log and it does not move the 5xx counter.
+     */
+    if (timedOut) {
+      this.logger.warn({
+        event: 'http.request_timed_out',
+        outcome: 'timeout',
+        status,
+        method: request.method,
+        route: routeOf(request),
+        actor_id: request.user?.id ?? null,
+        source_ip: request.ip ?? null,
+        ...describeError(exception, { includeStack: this.config.nodeEnv !== 'production' }),
+      });
+    }
+
+    const body = this.bodyFor(exception, status, privilegeRefused, timedOut);
 
     if (!this.httpAdapterHost.httpAdapter.isHeadersSent(response)) {
       this.httpAdapterHost.httpAdapter.reply(response, body, status);
@@ -159,11 +198,23 @@ export class AllExceptionsFilter implements ExceptionFilter {
    * here, so that the filter changes what is written down and not what
    * is returned.
    */
-  private bodyFor(exception: unknown, status: number, privilegeRefused = false): unknown {
+  private bodyFor(
+    exception: unknown,
+    status: number,
+    privilegeRefused = false,
+    timedOut = false,
+  ): unknown {
     if (privilegeRefused) {
       return {
         statusCode: HttpStatus.FORBIDDEN,
         message: 'The database refused this write: the caller may not make it.',
+      };
+    }
+
+    if (timedOut) {
+      return {
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        message: 'The query took too long and was stopped. It is safe to try again.',
       };
     }
 

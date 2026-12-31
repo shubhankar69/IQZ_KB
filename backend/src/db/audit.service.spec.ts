@@ -17,25 +17,18 @@ import { MetricsService } from '../common/metrics/metrics.service';
 /**
  * A database whose audit write fails.
  *
- * The two writes are told apart, because the difference between them is
- * the rule this file guards: `create` asks for the row it wrote back,
- * and the read policy on `audit_log` admits administrators only, so an
- * insert that asked for the id back would fail for every caller who is
- * not one. `createMany` asks for nothing.
+ * The write is a statement, and the statement is what the rules are
+ * about: it must not ask for the row back, and it must not stamp the
+ * row itself.
  */
 function failingDatabase() {
-  const createMany = vi.fn(async () => {
+  const executeRaw = vi.fn(async () => {
     throw new Error('the audit table is busy');
   });
 
-  const create = vi.fn(async () => {
-    throw new Error('the audit write asked for the row back');
-  });
-
   return {
-    db: { audit_log: { createMany, create } } as unknown as PrismaClient,
-    createMany,
-    create,
+    db: { $executeRaw: executeRaw } as unknown as PrismaClient,
+    executeRaw,
   };
 }
 
@@ -43,15 +36,24 @@ function failingDatabase() {
  * A database that accepts the write.
  */
 function workingDatabase() {
-  const createMany = vi.fn(async () => ({ count: 1 }));
-
-  const create = vi.fn(async () => ({ id: 1n }));
+  const executeRaw = vi.fn(async () => 1);
 
   return {
-    db: { audit_log: { createMany, create } } as unknown as PrismaClient,
-    createMany,
-    create,
+    db: { $executeRaw: executeRaw } as unknown as PrismaClient,
+    executeRaw,
   };
+}
+
+/** The SQL a recorded statement was given, with its placeholders in place. */
+function statementOf(executeRaw: ReturnType<typeof vi.fn>): string {
+  const strings = executeRaw.mock.calls[0][0] as string[];
+
+  return strings.join('?').replace(/\s+/g, ' ').trim();
+}
+
+/** The values a recorded statement was given, in the order they appear. */
+function valuesOf(executeRaw: ReturnType<typeof vi.fn>): unknown[] {
+  return (executeRaw.mock.calls[0] as unknown[]).slice(1);
 }
 
 function build(db: PrismaClient) {
@@ -84,27 +86,47 @@ describe('recording an action', () => {
    * `audit_log` has a read policy that admits administrators only, and
    * an `INSERT ... RETURNING` applies that policy to the row it
    * returns, so an insert that asked for the id back would fail for
-   * every caller who is not an administrator. `create` is that insert,
-   * and `createMany` is the one that asks for nothing.
+   * every caller who is not an administrator.
    */
   it('writes the row without asking for it back', async () => {
-    const { db, createMany, create } = workingDatabase();
+    const { db, executeRaw } = workingDatabase();
     const { service } = build(db);
 
     await service.record('actor-1', 'article.publish', 'article', 'article-1');
 
-    expect(createMany).toHaveBeenCalledTimes(1);
-    expect(create).not.toHaveBeenCalled();
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(statementOf(executeRaw)).not.toMatch(/returning/i);
+  });
 
-    // The row is the one that was asked for.
-    expect(createMany).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        actor_id: 'actor-1',
-        action: 'article.publish',
-        entity_type: 'article',
-        entity_id: 'article-1',
-      }),
-    });
+  /**
+   * The rule: the database stamps the row, not the application.
+   *
+   * The trail is ordered by `created_at` and the retention cutoff is
+   * computed against it, so the column has to carry the database's
+   * clock rather than the clock of the host the application runs on.
+   */
+  it('leaves the timestamp to the database', async () => {
+    const { db, executeRaw } = workingDatabase();
+    const { service } = build(db);
+
+    await service.record('actor-1', 'article.publish', 'article', 'article-1');
+
+    expect(statementOf(executeRaw)).not.toMatch(/created_at/i);
+  });
+
+  it('writes the row that was asked for', async () => {
+    const { db, executeRaw } = workingDatabase();
+    const { service } = build(db);
+
+    await service.record('actor-1', 'article.publish', 'article', 'article-1');
+
+    expect(valuesOf(executeRaw)).toEqual([
+      'actor-1',
+      'article.publish',
+      'article',
+      'article-1',
+      '{}',
+    ]);
   });
 
   it('lets a failure through, because the caller may need to know', async () => {
