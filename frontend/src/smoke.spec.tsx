@@ -1460,6 +1460,32 @@ describe('shell smoke test', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it('keeps the classification the author chose', async () => {
+    const create = api.createArticle as unknown as ReturnType<typeof vi.fn>;
+    create.mockClear();
+
+    renderRoute(<EditorPage />, '/new');
+    await waitFor(() => expect(screen.getByText('Where does this belong?')).toBeTruthy());
+
+    // The client decides the default classification, but it does not
+    // decide the classification: the author picks it, and the choice is
+    // the article's.
+    await waitFor(() => expect(screen.getByRole('option', { name: 'Acme' })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Client'), { target: { value: 'c1' } });
+
+    const classification = screen.getByLabelText('Classification') as HTMLSelectElement;
+    expect(classification.value).toBe('client_internal');
+
+    fireEvent.change(classification, { target: { value: 'client_confidential' } });
+    expect(classification.value).toBe('client_confidential');
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Pool exhausted' } });
+    fireEvent.click(screen.getByText('Save draft'));
+
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0].classification).toBe('client_confidential');
+  });
+
   it('does not offer publishing on an edit', async () => {
     renderRoute(<EditorPage />, '/articles/pool-exhausted/edit');
     await waitFor(() => expect(screen.getByText('Edit article')).toBeTruthy());

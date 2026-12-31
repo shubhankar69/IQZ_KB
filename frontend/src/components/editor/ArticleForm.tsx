@@ -1,5 +1,11 @@
 import { AlertTriangle } from 'lucide-react';
-import type { ArticleSummary, DetectedTag, ProjectSummary, Tag } from '../../shared';
+import type {
+  ArticleSummary,
+  DataClassification,
+  DetectedTag,
+  ProjectSummary,
+  Tag,
+} from '../../shared';
 import { CLASSIFICATION_OPTIONS } from '../../lib/lookups';
 import { TagEditor } from '../TagEditor';
 import { CodeEditor } from '../ui/code-editor';
@@ -49,8 +55,8 @@ export function ArticleForm({
     value: ArticleFormValues[K],
   ) => void;
   setClient: (clientId: string) => void;
-  /** The classification to show, after the attribution rule has been applied. */
-  classification: ArticleFormValues['classification'];
+  /** The classification to show, after the default that follows the attribution. */
+  classification: DataClassification;
   clients: { id: string; name: string }[];
   projects: ProjectSummary[];
   taxonomy: Tag[];
@@ -136,7 +142,7 @@ export function ArticleForm({
             id="classification"
             value={classification}
             onChange={(event) =>
-              set('classification', event.target.value as ArticleFormValues['classification'])
+              set('classification', event.target.value as DataClassification)
             }
           >
             {CLASSIFICATION_OPTIONS.map((option) => (

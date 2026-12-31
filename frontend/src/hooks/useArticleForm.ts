@@ -26,7 +26,11 @@ export interface ArticleFormValues {
   errorSignature: string;
   rootCause: string;
   solutionMd: string;
-  classification: DataClassification;
+  /**
+   * The classification the author chose, or `null` when they have not
+   * chosen one and the default that follows the attribution applies.
+   */
+  classification: DataClassification | null;
   clientId: string;
   projectId: string;
   versionScope: string;
@@ -37,8 +41,9 @@ export interface ArticleFormValues {
 /**
  * The form's starting values.
  *
- * An existing article supplies its own. A new one starts empty, with the
- * classification that follows from having a client, or not.
+ * An existing article supplies its own. A new one starts empty, with no
+ * classification of its own: it follows the attribution until the author
+ * picks one.
  */
 function initialValues(
   article: Article | undefined,
@@ -51,7 +56,7 @@ function initialValues(
       errorSignature: prefillErrorSignature,
       rootCause: '',
       solutionMd: '',
-      classification: defaultClassification(false),
+      classification: null,
       clientId: '',
       projectId: '',
       versionScope: '',
@@ -108,18 +113,19 @@ export function useArticleForm(article: Article | undefined, prefillErrorSignatu
   }, []);
 
   /**
-   * The classification follows the attribution, but only while the
-   * article is being written. An existing article's classification is the
-   * author's deliberate choice, and rewriting it behind their back would
-   * silently change how the content is handled.
+   * The classification the form is showing.
+   *
+   * A new article the author has not classified follows the attribution:
+   * no client is general knowledge, a client is client internal. Once the
+   * author picks one, that is the article's classification and it stays
+   * what they picked, because a choice somebody made deliberately is not
+   * a default to be overwritten.
+   *
+   * An existing article's classification is its own, and it is never
+   * replaced by the default.
    */
-  const effectiveClassification = useCallback(
-    (isEdit: boolean): DataClassification => {
-      if (isEdit) return values.classification;
-      return defaultClassification(Boolean(values.clientId));
-    },
-    [values.classification, values.clientId],
-  );
+  const classification =
+    values.classification ?? defaultClassification(Boolean(values.clientId));
 
   const addTag = useCallback((tag: EditorTag) => {
     setValues((current) =>
@@ -159,7 +165,7 @@ export function useArticleForm(article: Article | undefined, prefillErrorSignatu
     values,
     set,
     setClient,
-    effectiveClassification,
+    classification,
     addTag,
     removeTag,
     clearTags,

@@ -88,7 +88,7 @@ export function ArticleEditor({
         errorSignature: form.values.errorSignature,
         rootCause: form.values.rootCause,
         solutionMd: form.values.solutionMd,
-        classification: form.effectiveClassification(isEdit),
+        classification: form.classification,
         clientId: form.values.clientId || null,
         projectId: form.values.projectId || null,
         // `null` clears the field; `undefined` would mean "leave it as it
@@ -204,7 +204,7 @@ export function ArticleEditor({
       values={form.values}
       set={form.set}
       setClient={form.setClient}
-      classification={form.effectiveClassification(isEdit)}
+      classification={form.classification}
       clients={clients}
       projects={projects}
       taxonomy={taxonomy}
