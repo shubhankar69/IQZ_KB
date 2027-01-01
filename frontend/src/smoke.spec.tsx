@@ -614,6 +614,46 @@ describe('shell smoke test', () => {
         restore();
       }
     });
+
+    /**
+     * The page shows what the API answered, and the rail shows what the
+     * URL says.
+     *
+     * The narrowing is the API's work: the filters go out in the request
+     * and the articles come back already narrowed. The page does not
+     * filter again on its own, so a result the API sent is a result the
+     * reader sees, and the rail has to say the same thing the URL does.
+     */
+    it('shows every result the API sent, and the rail shows the filters', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(
+          <SearchPage />,
+          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal&tags=hikari',
+        );
+
+        await waitFor(() =>
+          expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+        );
+
+        // Every result the API sent, and no others.
+        expect(screen.getAllByText('Connection pool exhausted under load')).toHaveLength(1);
+
+        fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+
+        expect((screen.getByLabelText(/^Acme/) as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByLabelText('Core') as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByLabelText('Outdated only') as HTMLInputElement).checked).toBe(true);
+        expect((screen.getByLabelText('Internal') as HTMLInputElement).checked).toBe(true);
+        expect(screen.getByRole('button', { name: /HikariCP/ }).className).toContain(
+          'bg-primary',
+        );
+      } finally {
+        restore();
+      }
+    });
   });
 
   describe('what a reader can do with a result', () => {
