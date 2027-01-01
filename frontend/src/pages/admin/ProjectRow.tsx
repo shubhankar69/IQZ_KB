@@ -19,6 +19,7 @@ export function ProjectRow({
   onUpdate,
   onDelete,
   pending,
+  canManage,
 }: {
   project: ProjectSummary;
   onUpdate: (
@@ -33,6 +34,14 @@ export function ProjectRow({
   ) => Promise<unknown>;
   onDelete: (id: string) => void;
   pending: boolean;
+  /**
+   * Whether this reader may change the project.
+   *
+   * A project is the administrator's, like the client it hangs off. An
+   * editor is here to see which projects an article belongs to, and the
+   * buttons are hidden rather than shown-then-refused.
+   */
+  canManage: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -65,28 +74,32 @@ export function ProjectRow({
           <span className="tabular w-12 text-right text-2xs text-muted-foreground">
             {project.articleCount ?? 0}
           </span>
-          <Button
-            size="sm"
-            variant="ghost"
-            title="Edit this project"
-            onClick={() => setEditing(true)}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-            title={
-              hasArticles
-                ? 'This project still has articles attached: deleting it would take them with it'
-                : 'Delete this project'
-            }
-            disabled={pending || hasArticles}
-            onClick={() => setConfirming(true)}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </Button>
+          {canManage && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                title="Edit this project"
+                onClick={() => setEditing(true)}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                title={
+                  hasArticles
+                    ? 'This project still has articles attached: deleting it would take them with it'
+                    : 'Delete this project'
+                }
+                disabled={pending || hasArticles}
+                onClick={() => setConfirming(true)}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            </>
+          )}
         </div>
       </div>
 

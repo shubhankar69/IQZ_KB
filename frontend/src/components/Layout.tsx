@@ -111,13 +111,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { to: '/', label: 'Search', icon: Search, end: true },
       { to: '/browse', label: 'Browse', icon: Library },
-    ],
-  },
-  {
-    label: 'Contribute',
-    items: [
       { to: '/unmet', label: 'Unmet demand', icon: CircleAlert },
-      { to: '/new', label: 'Write an article', icon: PenLine },
     ],
   },
 ];
@@ -134,15 +128,18 @@ function adminItems(role: Role | undefined): NavItem[] {
 }
 
 /**
- * The drafts, with the number waiting to be finished.
+ * The things a reader writes.
  *
- * Hidden rather than disabled for a role that cannot write, for the same
- * reason the admin console is. The count is only asked for on behalf of
- * somebody who can act on it.
+ * Everything in the contribute group is something the reader writes, so
+ * a reader is offered none of it: a viewer's rail is the places they
+ * read. The group is not drawn at all for them, because a heading over
+ * an empty list says there is something there and there is not.
  */
-function draftItems(role: Role | undefined, draftCount: number): NavItem[] {
+function contributeItems(role: Role | undefined, draftCount: number): NavItem[] {
   if (!canContribute(role)) return [];
+
   return [
+    { to: '/new', label: 'Write an article', icon: PenLine },
     {
       to: '/drafts',
       label: 'Drafts',
@@ -178,6 +175,19 @@ export function Layout() {
   const canWrite = canContribute(user?.role);
   const drafts = useAllArticles(['draft'], canWrite);
   const draftCount = drafts.data?.length ?? 0;
+
+  /**
+   * The groups in the rail, for this role.
+   *
+   * The workspace is what everybody reads. The contribute group is what
+   * somebody writes, and a reader has nothing to contribute, so the
+   * group is not drawn for them at all.
+   */
+  const contribute = contributeItems(user?.role, draftCount);
+  const groups: Array<{ label: string; items: NavItem[] }> = [
+    ...NAV_GROUPS,
+    ...(contribute.length > 0 ? [{ label: 'Contribute', items: contribute }] : []),
+  ];
 
   const closeNav = () => setNavOpen(false);
 
@@ -241,7 +251,7 @@ export function Layout() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
-          {NAV_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.label} className="mb-5 last:mb-0">
               <p className="mb-1.5 px-2.5 text-2xs font-semibold tracking-[0.09em] text-sidebar-muted uppercase">
                 {group.label}
@@ -250,10 +260,6 @@ export function Layout() {
                 {group.items.map((item) => (
                   <NavListItem key={item.to} item={item} onNavigate={closeNav} />
                 ))}
-                {group.label === 'Contribute' &&
-                  draftItems(user?.role, draftCount).map((item) => (
-                    <NavListItem key={item.to} item={item} onNavigate={closeNav} />
-                  ))}
               </ul>
             </div>
           ))}

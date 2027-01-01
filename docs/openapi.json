@@ -433,7 +433,7 @@
         ]
       },
       "post": {
-        "description": "Create a project under a client. Its slug is the join between an identity provider group and the project, and a slug that is already taken under the same client is refused with a 409.\n\nRequires one of the roles `admin` or `editor`.",
+        "description": "Create a project under a client. Its slug is the join between an identity provider group and the project, and a slug that is already taken under the same client is refused with a 409.\n\nRequires the `admin` role.",
         "operationId": "ProjectsController_create",
         "parameters": [],
         "requestBody": {
@@ -479,7 +479,7 @@
             }
           },
           "403": {
-            "description": "The role on the request is not one of `admin` or `editor`.",
+            "description": "The role on the request is not `admin`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -683,7 +683,7 @@
         ]
       },
       "patch": {
-        "description": "Change a project's name, its description, its repository, its technology stack or its state. The client and the slug are fixed: a project does not move between clients, and its slug is its address.\n\nA patch that carries none of the fields is refused with a 400.\n\nRequires one of the roles `admin` or `editor`.",
+        "description": "Change a project's name, its description, its repository, its technology stack or its state. The client and the slug are fixed: a project does not move between clients, and its slug is its address.\n\nA patch that carries none of the fields is refused with a 400.\n\nRequires the `admin` role.",
         "operationId": "ProjectsController_update",
         "parameters": [
           {
@@ -741,7 +741,7 @@
             }
           },
           "403": {
-            "description": "The role on the request is not one of `admin` or `editor`.",
+            "description": "The role on the request is not `admin`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -782,7 +782,7 @@
         ]
       },
       "delete": {
-        "description": "Remove a project. A project that still has articles is refused with a 400: the delete would take them with it. Archive those articles first.\n\nRequires one of the roles `admin` or `editor`.",
+        "description": "Remove a project. A project that still has articles is refused with a 400: the delete would take them with it. Archive those articles first.\n\nRequires the `admin` role.",
         "operationId": "ProjectsController_remove",
         "parameters": [
           {
@@ -829,7 +829,7 @@
             }
           },
           "403": {
-            "description": "The role on the request is not one of `admin` or `editor`.",
+            "description": "The role on the request is not `admin`.",
             "content": {
               "application/json": {
                 "schema": {

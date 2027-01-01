@@ -8,11 +8,16 @@ import { queryKeys } from '../query-keys';
  *
  * The list changes rarely (a client is created and retired, not added
  * every day), so it is cached for longer than a typical query.
+ *
+ * `enabled` is for the callers that do not want it: the admin console
+ * reads the administrator's list instead, and asking for both would be
+ * two requests for one console.
  */
-export function useClients() {
+export function useClients(enabled = true) {
   return useQuery({
     queryKey: queryKeys.clients(),
     queryFn: () => api.clients(),
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 }

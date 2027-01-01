@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import type { ClientAccessGrant } from '../../shared';
+import { canCurate, type ClientAccessGrant } from '../../shared';
 import { AuditService } from '../../db/audit.service';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { ClientAccessRepository } from './client-access.repository';
@@ -60,6 +60,21 @@ export class AdminAccessService {
      */
     const target = await this.users.findById(user, userId);
     if (!target) throw new NotFoundException('User not found');
+
+    /**
+     * A curator reads every client and project already.
+     *
+     * A grant would say nothing about what this person may see, so it
+     * is refused rather than written down and then ignored. The role is
+     * what changes it: pin this person to a developer and grant the
+     * client then.
+     */
+    if (canCurate(target.role)) {
+      throw new BadRequestException(
+        'A curator reads every client and project, so there is nothing to grant. ' +
+          "Change the role first if this person is to read a particular client's articles.",
+      );
+    }
 
     const client = await this.clients.findById(user, clientId);
     if (!client) throw new NotFoundException('Client not found');

@@ -323,6 +323,33 @@ describe('shell smoke test', () => {
     expect(screen.getByText('Ada Lovelace')).toBeTruthy();
   });
 
+  /**
+   * A reader is offered nothing to write.
+   *
+   * The contribute group holds the places somebody writes, and a viewer
+   * cannot write: the API refuses a save from a role that cannot
+   * contribute. The group is not drawn for them at all, because a
+   * heading over an empty list says there is something there.
+   */
+  it('offers a reader nothing to write', () => {
+    session.role = 'viewer';
+
+    try {
+      renderRoute(<Layout />);
+
+      expect(screen.queryByText('Contribute')).toBeNull();
+      expect(screen.queryByText('Write an article')).toBeNull();
+      expect(screen.queryByText('Drafts')).toBeNull();
+
+      // The places they read are still there.
+      expect(screen.getByText('Workspace')).toBeTruthy();
+      expect(screen.getByText('Search')).toBeTruthy();
+      expect(screen.getByText('Unmet demand')).toBeTruthy();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
   it('renders the search page with results', async () => {
     renderRoute(<SearchPage />, '/');
     await waitFor(() => expect(screen.getByText('Acme')).toBeTruthy());
@@ -691,6 +718,21 @@ describe('shell smoke test', () => {
     renderRoute(<UnmetDemandPage />, '/unmet');
     await waitFor(() => expect(screen.getAllByText('pool exhausted').length).toBeGreaterThan(0));
     expect(screen.getByText('Searched but not found')).toBeTruthy();
+  });
+
+  it('offers a reader no article to write up on the unmet demand page', async () => {
+    session.role = 'viewer';
+
+    try {
+      renderRoute(<UnmetDemandPage />, '/unmet');
+      await waitFor(() => expect(screen.getAllByText('pool exhausted').length).toBeGreaterThan(0));
+
+      // The gap is shown to a reader; what to do about it is not.
+      expect(screen.getByText('Searched but not found')).toBeTruthy();
+      expect(screen.queryByText('Write this up')).toBeNull();
+    } finally {
+      session.role = 'admin';
+    }
   });
 
   it('renders the article page', async () => {
@@ -1611,6 +1653,119 @@ describe('admin console', () => {
     await waitFor(() => expect(screen.getAllByText('Acme').length).toBeGreaterThan(0));
     expect(screen.getByText('Clients & projects')).toBeTruthy();
     expect(screen.getByText('New client')).toBeTruthy();
+  });
+
+  /**
+   * The console is a curator's console as well as an administrator's.
+   *
+   * The administrator's list of clients is refused to an editor, and a
+   * console that asked for it and showed nothing would say that the
+   * knowledge base has no clients in it. The editor reads the ordinary
+   * catalogue instead, which for a curator is every active client.
+   */
+  /**
+   * A curator reads every client already.
+   *
+   * The grants decide what a developer and a viewer may read, and a
+   * curator is neither. Asking an administrator to grant a client to
+   * somebody who reads all of them is asking for a grant that cannot
+   * change anything.
+   */
+  it('offers no client grant to a curator', async () => {
+    renderRoute(<AdminPage />, '/admin');
+
+    fireEvent.click(screen.getByText('Users & access'));
+    await waitFor(() => expect(screen.getAllByText('Ada Lovelace').length).toBeGreaterThan(0));
+
+    // The row opens on the client access, which is a curator's whole.
+    fireEvent.click(screen.getAllByText('Ada Lovelace')[0]);
+    await waitFor(() => expect(screen.getByText(/A curator reads every client/)).toBeTruthy());
+
+    expect(screen.queryByTitle('Grant access')).toBeNull();
+  });
+
+  it('offers a client grant to a developer', async () => {
+    (api.adminUsers as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+      {
+        id: 'u1',
+        email: 'a@b.c',
+        displayName: 'Ada Lovelace',
+        role: 'developer',
+        roleOverridden: false,
+        isActive: true,
+        clientIds: ['c1'],
+        articleCount: 4,
+        verificationCount: 9,
+        createdAt: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    (api.adminClients as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+      {
+        id: 'c1',
+        slug: 'acme',
+        name: 'Acme',
+        description: 'Acme Corp',
+        projectCount: 1,
+        articleCount: 0,
+        isActive: true,
+      },
+      {
+        id: 'c2',
+        slug: 'globex',
+        name: 'Globex',
+        description: '',
+        projectCount: 0,
+        articleCount: 0,
+        isActive: true,
+      },
+    ]);
+
+    renderRoute(<AdminPage />, '/admin');
+
+    fireEvent.click(screen.getByText('Users & access'));
+    await waitFor(() => expect(screen.getAllByText('Ada Lovelace').length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getAllByText('Ada Lovelace')[0]);
+    await waitFor(() => expect(screen.getByText('Globex')).toBeTruthy());
+
+    // Acme is granted, so it carries the check; Globex is not, so it
+    // carries the plus.
+    expect(screen.getByTitle('Revoke this grant')).toBeTruthy();
+    expect(screen.getByTitle('Grant access')).toBeTruthy();
+  });
+
+  it('shows an editor the clients and the projects under them', async () => {
+    session.role = 'editor';
+
+    const adminClients = api.adminClients as unknown as ReturnType<typeof vi.fn>;
+    const clients = api.clients as unknown as ReturnType<typeof vi.fn>;
+    adminClients.mockClear();
+    clients.mockClear();
+
+    try {
+      renderRoute(<AdminPage />, '/admin');
+
+      await waitFor(() => expect(screen.getAllByText('Acme').length).toBeGreaterThan(0));
+
+      expect(adminClients).not.toHaveBeenCalled();
+      expect(clients).toHaveBeenCalled();
+
+      // The projects under a client are the administrator's, so the
+      // editor is offered neither the pencil nor the bin, and cannot
+      // make one either.
+      fireEvent.click(screen.getByText('Projects'));
+      await waitFor(() => expect(screen.getByText('Core')).toBeTruthy());
+
+      expect(screen.queryByTitle('Edit this project')).toBeNull();
+      expect(screen.queryByTitle('Delete this project')).toBeNull();
+      expect(screen.queryByText('New project')).toBeNull();
+
+      // A client is the administrator's to make, so the editor is not
+      // offered it.
+      expect(screen.queryByText('New client')).toBeNull();
+    } finally {
+      session.role = 'admin';
+    }
   });
 
   it('asks for confirmation before deleting a client', async () => {

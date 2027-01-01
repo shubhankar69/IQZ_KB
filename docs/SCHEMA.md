@@ -717,7 +717,9 @@ reader who cannot open it.
 `tags`, `tag_aliases` and `tag_similarity_ignores` are readable by
 everyone. Writes require `admin` or `editor`. `clients` and `projects` are
 visible only if the user holds a grant on the client; admins and editors see
-all.
+all. Writing a client or a project is the administrator's alone: those
+routes are `admin` only, and an editor reads the catalogue rather than
+changing it.
 
 ---
 

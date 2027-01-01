@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronRight, Pencil, Plus, X } from 'lucide-react';
-import { ROLES, ROLE_LABELS, type AdminUser, type ClientAccessGrant, type ClientSummary } from '../../shared';
+import { ROLES, ROLE_LABELS, canCurate, type AdminUser, type ClientAccessGrant, type ClientSummary } from '../../shared';
 import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { invalidate } from '../../lib/query';
@@ -180,6 +180,15 @@ function UserRow({
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(user.displayName);
 
+  /**
+   * Whether this person reads every client anyway.
+   *
+   * A curator does: the grants decide what a developer and a viewer may
+   * read, and a curator is neither. So there is nothing to grant this
+   * person, and the console does not offer to grant it.
+   */
+  const isCurator = canCurate(user.role);
+
   return (
     <div>
       {/*
@@ -301,51 +310,74 @@ function UserRow({
       {expanded && (
         <div className="border-t border-border bg-surface px-4 py-3 pl-10">
           <h3 className="micro-label mb-2">Client access</h3>
-          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-            {clients.map((client) => {
-              const grant = grants.find((g) => g.clientId === client.id);
-              const isGranted = grantedIds.has(client.id);
 
-              return (
-                <div
-                  key={client.id}
-                  className="flex items-center gap-2 rounded-control border border-border bg-card px-2.5 py-1.5"
-                >
-                  <span className="min-w-0 flex-1 truncate text-xs text-foreground">
-                    {client.name}
-                  </span>
+          {/*
+            A curator reads every client and project, so there is nothing
+            to grant them. The list of clients with a plus against each
+            would be asking for a grant that cannot change what this
+            person may see.
+          */}
+          {isCurator ? (
+            <p className="text-2xs text-muted-foreground">
+              A curator reads every client and project, so there is nothing to grant.
+              {grants.length > 0 && (
+                <>
+                  {' '}
+                  The {plural(grants.length, 'grant')} this person holds come from an identity
+                  provider group and are reconciled on every sign-in: change the group, not the
+                  grant.
+                </>
+              )}
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {clients.map((client) => {
+                  const grant = grants.find((g) => g.clientId === client.id);
+                  const isGranted = grantedIds.has(client.id);
 
-                  {grant?.source === 'keycloak' ? (
-                    <Badge variant="info">Keycloak</Badge>
-                  ) : isGranted ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => onRevoke(client.id)}
-                      title="Revoke this grant"
+                  return (
+                    <div
+                      key={client.id}
+                      className="flex items-center gap-2 rounded-control border border-border bg-card px-2.5 py-1.5"
                     >
-                      <Check className="h-3.5 w-3.5 text-success" />
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => onGrant(client.id)}
-                      title="Grant access"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-2 text-2xs text-muted-foreground">
-            Grants marked <span className="font-medium">Keycloak</span> come from an identity
-            provider group and are reconciled on every sign-in: change the group, not the grant.
-          </p>
+                      <span className="min-w-0 flex-1 truncate text-xs text-foreground">
+                        {client.name}
+                      </span>
+
+                      {grant?.source === 'keycloak' ? (
+                        <Badge variant="info">Keycloak</Badge>
+                      ) : isGranted ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => onRevoke(client.id)}
+                          title="Revoke this grant"
+                        >
+                          <Check className="h-3.5 w-3.5 text-success" />
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => onGrant(client.id)}
+                          title="Grant access"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-2xs text-muted-foreground">
+                Grants marked <span className="font-medium">Keycloak</span> come from an identity
+                provider group and are reconciled on every sign-in: change the group, not the grant.
+              </p>
+            </>
+          )}
         </div>
       )}
     </div>

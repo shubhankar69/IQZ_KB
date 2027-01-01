@@ -16,7 +16,6 @@ export function ClientTable({
   projectsByClient,
   expanded,
   onToggle,
-  canCurate,
   canManage,
   emptyMessage = 'No clients yet.',
 }: {
@@ -25,8 +24,7 @@ export function ClientTable({
   /** The clients that are open. */
   expanded: Set<string>;
   onToggle: (id: string | null) => void;
-  canCurate: boolean;
-  /** Whether this user may create, edit or retire the client itself. */
+  /** Whether this user may change a client or a project under it. */
   canManage: boolean;
   /** What to say when the list is empty: the search may be why. */
   emptyMessage?: string;
@@ -83,7 +81,6 @@ export function ClientTable({
           projects={projectsByClient.get(client.id) ?? []}
           expanded={expanded.has(client.id)}
           onToggle={() => onToggle(expanded.has(client.id) ? null : client.id)}
-          canCurate={canCurate}
           canManage={canManage}
           pending={pending}
           onUpdate={(id, payload) => updateClient.mutateAsync({ id, payload })}

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import type { ProjectSummary } from '../../shared';
+import { roleAtLeast, type ProjectSummary } from '../../shared';
 import { api } from '../../lib/api';
+import { useSession } from '../../lib/auth';
 import { errorMessage } from '../../lib/errors';
 import { queryKeys } from '../../lib/query-keys';
 import { groupBy } from '../../lib/format';
@@ -14,6 +15,7 @@ import { Spinner } from '../../components/ui/spinner';
 import { ClientFields } from './fields';
 import { ClientTable } from './ClientTable';
 import { useClientMutations } from './useClientMutations';
+import { useClients } from '../../lib/queries/use-taxonomy';
 
 /**
  * The clients and the projects under them.
@@ -22,20 +24,42 @@ import { useClientMutations } from './useClientMutations';
  * administrators.
  */
 export function ClientsSection({
-  canCreate,
-  canCurate,
+  canManage,
 }: {
-  canCreate: boolean;
-  canCurate: boolean;
+  /**
+   * Whether this reader may change a client or a project under it.
+   *
+   * The clients and the projects are the administrator's. An editor is
+   * here to see which projects an article belongs to, and is offered
+   * neither the pencil nor the bin.
+   */
+  canManage: boolean;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [term, setTerm] = useState('');
 
-  const clients = useQuery({
+  const { user } = useSession();
+  const isAdmin = roleAtLeast(user?.role ?? 'viewer', 'admin');
+
+  /**
+   * The clients.
+   *
+   * The console is a curator's console as well as an administrator's,
+   * and the administrator's list is the one that carries the retired
+   * clients, so it is the administrator's list an administrator gets.
+   * An editor reads the ordinary catalogue instead, which for a curator
+   * is every active client: the retired ones are the administrator's
+   * business, being the ones an administrator restores.
+   */
+  const catalogue = useClients(!isAdmin);
+  const retired = useQuery({
     queryKey: queryKeys.adminClients(),
     queryFn: () => api.adminClients(),
+    enabled: isAdmin,
   });
+  const clients = isAdmin ? retired : catalogue;
+
   const projects = useQuery({
     queryKey: queryKeys.projects(),
     queryFn: () => api.allProjects(),
@@ -44,6 +68,21 @@ export function ClientsSection({
   const { createClient } = useClientMutations();
 
   if (clients.isLoading) return <Spinner className="mx-auto my-12" />;
+
+  /**
+   * A refused request is not an empty catalogue.
+   *
+   * The count and the empty message both say that there are no clients,
+   * and a reader who was refused by the API would be told the knowledge
+   * base holds none. The reason is shown instead.
+   */
+  if (clients.isError) {
+    return (
+      <section className="rounded-card border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
+        The clients could not be loaded: {errorMessage(clients.error)}
+      </section>
+    );
+  }
 
   const projectByClient = groupBy(
     projects.data ?? [],
@@ -117,7 +156,7 @@ export function ClientsSection({
           placeholder="Search clients and projects…"
         />
 
-        {canCreate && (
+        {canManage && (
           <Button
             size="sm"
             variant="outline"
@@ -203,8 +242,7 @@ export function ClientsSection({
         )}
         expanded={expandedIds}
         onToggle={setExpanded}
-        canCurate={canCurate}
-        canManage={canCreate}
+        canManage={canManage}
         emptyMessage={
           term ? 'No clients or projects match that search.' : 'No clients yet.'
         }

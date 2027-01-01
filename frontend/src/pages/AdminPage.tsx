@@ -86,7 +86,7 @@ export function AdminPage() {
         ))}
       </nav>
 
-      {tab === 'clients' && <ClientsSection canCreate={isAdmin} canCurate={mayCurate} />}
+      {tab === 'clients' && <ClientsSection canManage={isAdmin} />}
       {tab === 'taxonomy' && <TaxonomySection />}
       {tab === 'users' && <UsersSection />}
       {tab === 'audit' && <AuditSection />}

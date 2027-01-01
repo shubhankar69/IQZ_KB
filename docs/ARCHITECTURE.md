@@ -99,7 +99,7 @@ What replaced it is a set of rules about what is visible, and the rules are simp
 
 The client and project catalogue is scoped with the articles, because the two have to agree. Migration `030_clients_and_projects_are_open` opened the catalogue on the argument that an article names the client it came from, so the row that names the client cannot be hidden from a reader who can read the article. The argument holds in both directions: a reader who cannot read a client's articles has no use for the client's name, and a search facet or a browse tree built from the grants describes exactly the corpus that reader can see.
 
-Client grants live in `user_client_access`. They decide what a developer may read, and who may create and edit the projects of a client. A Keycloak group named `client-acme` grants the client whose slug is `acme`; the grants are reconciled on every sign-in: those sourced from Keycloak are replaced wholesale, so revoking the group revokes the grant at the next sign-in. Grants made by hand in the admin console are left alone by that reconciliation.
+Client grants live in `user_client_access`. They decide what a developer may read. A Keycloak group named `client-acme` grants the client whose slug is `acme`; the grants are reconciled on every sign-in: those sourced from Keycloak are replaced wholesale, so revoking the group revokes the grant at the next sign-in. Grants made by hand in the admin console are left alone by that reconciliation.
 
 #### The years it was open, and why that ended
 
@@ -1080,6 +1080,10 @@ Every resource the admin console can reach, and what it can do with it.
 | Users | ✓ | n/a | ✓ role pin, activation, rename | deactivate |
 | Client access | ✓ | ✓ grant | n/a | ✓ revoke |
 | Audit log | ✓ | n/a | n/a | n/a |
+
+Reading a client or a project is a curator's: an editor sees the whole catalogue and may look at the projects under a client. Writing one is the administrator's, and the routes are `admin` only, so the console hides the pencil and the bin from an editor rather than showing them and refusing. The tags are the editor's as well as the administrator's, and the users, the grants and the audit log are the administrator's alone.
+
+The client access of a curator is not on the list either, because there is none to give. A curator reads every client and project whatever the grants say, so a grant for one is a row that changes nothing: the console says so instead of offering a plus against each client, and the API refuses one with a 400 that says the role is what has to change. The grants decide what a developer and a viewer may read.
 
 Each resource is readable both as a list and as a single item: `GET
 /api/tags/:id`, `GET /api/clients/:id`, `GET /api/clients/projects/:id`,

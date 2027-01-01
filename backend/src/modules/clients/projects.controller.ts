@@ -40,6 +40,11 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * means something in the context of its client. The controller carries no
  * prefix of its own so that all six routes sit together rather than being
  * split between two controllers.
+ *
+ * Reading a project is open to any signed-in reader who may see it.
+ * Changing one is the administrator's: a client and the projects under
+ * it are the shape of the knowledge base, and an editor curates the
+ * articles and the tags rather than the structure they hang off.
  */
 @ApiTags('projects')
 @ApiBearerAuth()
@@ -118,16 +123,16 @@ export class ProjectsController {
       'Create a project under a client. Its slug is the join between an ' +
       'identity provider group and the project, and a slug that is already ' +
       'taken under the same client is refused with a 409.\n\n' +
-      'Requires one of the roles `admin` or `editor`.',
+      'Requires the `admin` role.',
   })
   @ApiBody({ description: 'The project.', type: CreateProjectDto })
   @ApiResponse({ status: 201, description: 'The project, as it was created.', type: ProjectSummaryDto })
   @BadRequestResponse('The body was refused: a field that broke its rule.')
-  @ForbiddenResponse('The role on the request is not one of `admin` or `editor`.')
+  @ForbiddenResponse('The role on the request is not `admin`.')
   @ConflictResponse('That client already has a project with that slug.')
   @UnauthorizedResponse()
   @InternalServerErrorResponse()
-  @Roles('admin', 'editor')
+  @Roles('admin')
   async create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateProjectDto) {
     return this.projects.create(user, dto);
   }
@@ -142,7 +147,7 @@ export class ProjectsController {
       'project does not move between clients, and its slug is its ' +
       'address.\n\n' +
       'A patch that carries none of the fields is refused with a 400.\n\n' +
-      'Requires one of the roles `admin` or `editor`.',
+      'Requires the `admin` role.',
   })
   @ApiParam({
     name: 'id',
@@ -154,11 +159,11 @@ export class ProjectsController {
   @ApiBody({ description: 'The change.', type: UpdateProjectDto })
   @ApiOkResponse({ description: 'The project, as it now stands.', type: ProjectSummaryDto })
   @BadRequestResponse('The body was refused, or it carried nothing to change.')
-  @ForbiddenResponse('The role on the request is not one of `admin` or `editor`.')
+  @ForbiddenResponse('The role on the request is not `admin`.')
   @NotFoundResponse('No project with that id.')
   @UnauthorizedResponse()
   @InternalServerErrorResponse()
-  @Roles('admin', 'editor')
+  @Roles('admin')
   async update(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -175,7 +180,7 @@ export class ProjectsController {
       'Remove a project. A project that still has articles is refused with ' +
       'a 400: the delete would take them with it. Archive those articles ' +
       'first.\n\n' +
-      'Requires one of the roles `admin` or `editor`.',
+      'Requires the `admin` role.',
   })
   @ApiParam({
     name: 'id',
@@ -186,11 +191,11 @@ export class ProjectsController {
   })
   @ApiOkResponse({ description: 'The project was removed.', type: OkDto })
   @BadRequestResponse('The project still has articles attached to it.')
-  @ForbiddenResponse('The role on the request is not one of `admin` or `editor`.')
+  @ForbiddenResponse('The role on the request is not `admin`.')
   @NotFoundResponse('No project with that id.')
   @UnauthorizedResponse()
   @InternalServerErrorResponse()
-  @Roles('admin', 'editor')
+  @Roles('admin')
   async remove(@CurrentUser() user: AuthenticatedUser, @Param('id', new ParseUUIDPipe()) id: string) {
     await this.projects.remove(user, id);
     return { ok: true };

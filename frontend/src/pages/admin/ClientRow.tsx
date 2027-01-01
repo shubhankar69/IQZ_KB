@@ -28,7 +28,6 @@ export function ClientRow({
   projects,
   expanded,
   onToggle,
-  canCurate,
   canManage,
   onUpdate,
   onDelete,
@@ -42,14 +41,13 @@ export function ClientRow({
   projects: ProjectSummary[];
   expanded: boolean;
   onToggle: () => void;
-  canCurate: boolean;
   /**
-   * Whether this user may change or remove the client itself.
+   * Whether this user may change the client or the projects under it.
    *
-   * Editing a client is an administrator's act. Creating a customer
-   * organisation, or retiring one, is not the same kind of decision as
-   * editing a project inside it. Projects are open to curators; clients
-   * are not. The buttons are hidden rather than shown-then-refused.
+   * Both are the administrator's. Creating a customer organisation, and
+   * the projects inside it, is not the same kind of decision as editing
+   * an article or a tag, which is what an editor is here to do. The
+   * buttons are hidden rather than shown-then-refused.
    */
   canManage: boolean;
   onUpdate: (
@@ -305,12 +303,13 @@ export function ClientRow({
               key={project.id}
               project={project}
               pending={pending}
+              canManage={canManage}
               onUpdate={onUpdateProject}
               onDelete={onDeleteProject}
             />
           ))}
 
-          {canCurate && (
+          {canManage && (
             <>
               <Button
                 size="sm"

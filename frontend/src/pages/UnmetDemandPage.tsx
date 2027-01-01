@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { canContribute, roleAtLeast } from '../shared';
+import { useSession } from '../lib/auth';
 import { api } from '../lib/api';
 import { queryKeys } from '../lib/query-keys';
 import { Button } from '../components/ui/button';
@@ -14,6 +16,7 @@ import { plural } from '../lib/format';
  * up and the gap closes for everyone.
  */
 export function UnmetDemandPage() {
+  const { user } = useSession();
   const demand = useQuery({
     queryKey: queryKeys.unmetDemand(),
     queryFn: () => api.unmetDemand(),
@@ -23,13 +26,33 @@ export function UnmetDemandPage() {
     queryFn: () => api.mySearches(),
   });
 
+  /**
+   * Whether this reader may write the article up.
+   *
+   * The button opens the editor, and the API refuses a save from a role
+   * that cannot contribute. A reader is shown the gap and nothing to do
+   * about it.
+   */
+  const canWrite = canContribute(user?.role);
+
+  /**
+   * Whose searches the list holds.
+   *
+   * An administrator sees everybody's failing searches, because the gap
+   * in the knowledge base is the same for all of them. Everybody else
+   * sees their own, so the list is not the whole gap but the part of it
+   * they ran into.
+   */
+  const isAdmin = roleAtLeast(user?.role ?? 'viewer', 'admin');
+
   return (
     <div>
       <header className="mb-5">
         <h1 className="mb-1 text-xl font-semibold tracking-tight text-foreground">Unmet demand</h1>
         <p className="max-w-2xl text-xs text-muted-foreground">
-          Searches that returned nothing. This is the work queue: write these up and the gap closes
-          for everyone.
+          {isAdmin
+            ? 'Searches that returned nothing. This is the work queue: write these up and the gap closes for everyone.'
+            : 'Your searches that returned nothing. There is no article for them yet.'}
         </p>
       </header>
 
@@ -64,11 +87,13 @@ export function UnmetDemandPage() {
                     </ul>
                   </details>
                 )}
-                <Link to={`/new?q=${encodeURIComponent(entry.normalizedQuery)}`}>
-                  <Button variant="outline" size="sm" className="mt-2">
-                    Write this up
-                  </Button>
-                </Link>
+                {canWrite && (
+                  <Link to={`/new?q=${encodeURIComponent(entry.normalizedQuery)}`}>
+                    <Button variant="outline" size="sm" className="mt-2">
+                      Write this up
+                    </Button>
+                  </Link>
+                )}
               </li>
             ))}
           </ul>
