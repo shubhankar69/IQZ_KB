@@ -537,6 +537,8 @@ The error fragment is the unit the fingerprint cannot cover. Two projects that h
 
 The list is not filtered by client. Visibility is decided by the read policy, so a reader is shown what they may see and not only what their own project wrote. Each entry says why it is there, because "related" on its own tells the reader nothing about whether it is their error.
 
+A reader who arrived by a share link is given no list at all. The link opens one article, and the list under it is a way into others, so the API answers it with an empty list and the page does not ask for it. Nothing is lost to that reader: every article on the list is one they may open themselves if their own access allows it, and the link is not what gives them access to those.
+
 ---
 
 ## 6. Artifacts
@@ -633,7 +635,7 @@ The four values are a ladder, and each rung does something:
 | Excerpts | `client_confidential` and `secret` excerpts are redacted in every summary: a result list, a browse row, a duplicate candidate. The title is left, so the article stays findable |
 | Body | `secret` content is masked: the body, and the code blocks extracted from it, come back blank until the article is revealed |
 | Discovery | A `secret` article is listed only for a curator (an admin or an editor) and for its own author. For everybody else it is absent from the search results, the Browse tree and its counts, the related articles, the duplicate candidates and the article list, and is reachable only by its id or its slug |
-| Share link | The author, an editor or an admin may create a link that opens one `secret` article to any signed-in colleague who holds it, whatever their access to its client. The link opens that article only, does not make it discoverable, works only while the article is published or outdated, and is revocable. The body is still withheld until the reader reveals it |
+| Share link | The author, an editor or an admin may create a link that opens one `secret` article to any signed-in colleague who holds it, whatever their access to its client. The link opens that article only, does not make it discoverable, works only while the article is published or outdated, and is revocable. The body is still withheld until the reader reveals it, and the list of related articles is not given to a reader who arrived by a link |
 | Revoking a link | The link stops working: the next request carrying it is refused, and it leaves the list of links. It does **not** take away an access the reader already had. A colleague who already holds a grant on the article's client can open the article with or without the link, and content they have already read cannot be taken back |
 | Attachments | Inherit the article's classification. A `secret` attachment requires an explicit, audited "reveal" to download |
 | Audit | Every reveal of `secret` content is written to `audit_log` |

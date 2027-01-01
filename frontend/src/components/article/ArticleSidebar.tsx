@@ -18,11 +18,13 @@ export function ArticleSidebar({
   article,
   clientName,
   projectName,
+  projectsPending,
   revisions,
 }: {
   article: Article;
   clientName?: string;
   projectName?: string;
+  projectsPending?: boolean;
   revisions: ArticleRevision[] | undefined;
 }) {
   /**
@@ -62,11 +64,24 @@ export function ArticleSidebar({
           <Detail label="Status">
             <Badge variant={STATUS_BADGE_VARIANT[article.status]}>{article.status}</Badge>
           </Detail>
+          {/*
+            The client and the project are named only to a reader who
+            may see them.
+
+            The catalogue is scoped to the caller's grants, so a reader
+            who has none for this client gets no name to show. The id
+            is not a fallback worth printing: it says nothing a reader
+            can act on, and it puts a row of a client they are not
+            cleared for on the page. The name comes and goes with the
+            grants, and a reader with them sees it.
+          */}
           <Detail label="Client">
-            {article.clientId ? (clientName ?? article.clientId) : 'Cross-client'}
+            {article.clientId ? (clientName ?? 'Restricted') : 'Cross-client'}
           </Detail>
           <Detail label="Project">
-            {article.projectId ? (projectName ?? article.projectId) : 'None'}
+            {article.projectId
+              ? (projectName ?? (projectsPending ? '…' : 'Restricted'))
+              : 'None'}
           </Detail>
           <Detail label="Verified against">
             {article.versionScope ? (

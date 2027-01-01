@@ -2805,7 +2805,7 @@
     },
     "/articles/{idOrSlug}/related": {
       "get": {
-        "description": "The other articles about the same failure: the same error verbatim, the same error with the frames moved, or the same problem in different words. They are found by the same signals the search uses, so an article a search would have found is an article that is listed here.",
+        "description": "The other articles about the same failure: the same error verbatim, the same error with the frames moved, or the same problem in different words. They are found by the same signals the search uses, so an article a search would have found is an article that is listed here.\n\nThe list is empty when the request carries a share link's token. A link opens the one article, and the list is a way into others.",
         "operationId": "ArticlesController_related",
         "parameters": [
           {

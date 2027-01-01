@@ -881,6 +881,35 @@ describe('shell smoke test', () => {
     });
 
     /**
+     * A link opens one article.
+     *
+     * The list under the article is a way into more of the knowledge
+     * base than the link carries, so a reader who came by one is not
+     * shown it, and the page does not go and ask for it either.
+     */
+    it('does not offer the related articles to a reader who came by a link', async () => {
+      const related = api.related as unknown as ReturnType<typeof vi.fn>;
+      const restore = withArticle();
+
+      try {
+        related.mockClear();
+
+        renderRoute(<ArticlePage />, '/articles/pool-exhausted?share=token-1');
+        await waitFor(() =>
+          expect(screen.getByText(/You opened this article with a share link/)).toBeTruthy(),
+        );
+
+        expect(screen.queryByText('Related articles')).toBeNull();
+        expect(
+          screen.queryByText('Connection pool exhausted under load in another project'),
+        ).toBeNull();
+        expect(related).not.toHaveBeenCalled();
+      } finally {
+        restore();
+      }
+    });
+
+    /**
      * A revoked link.
      *
      * The link stops working, and the reader has to be told that, rather

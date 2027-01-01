@@ -24,7 +24,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { RefusalException } from '../../common/refusal';
 import { assertPatchNotEmpty } from '../../common/patch';
 import { describeError } from '../../common/logging/sanitize';
-import { hashShareToken, newShareToken } from '../../common/share-token';
+import { hashShareToken, newShareToken, currentShareTokenHash } from '../../common/share-token';
 import type { ArticleSelect } from '../../db/types';
 import { AuditService } from '../../db/audit.service';
 import { computeFingerprint } from '../../common/error-fingerprint';
@@ -288,6 +288,18 @@ export class ArticlesService {
     limit?: number,
   ): Promise<RelatedArticle[]> {
     const source = await this.requireArticle(user, idOrSlug);
+
+    /**
+     * A share link opens one article, and nothing else.
+     *
+     * The list under an article is a way into more of the knowledge
+     * base than the link carries, so a reader who came by one is not
+     * given it. Nothing is lost to them: every article on the list is
+     * one they may open themselves if their own access allows it, and
+     * the link is not what gives them access to those. What the link
+     * opens is this article, and the list is a way into others.
+     */
+    if (currentShareTokenHash()) return [];
 
     const rows = await this.articles.findRelated(user, source, relatedLimit(limit));
 

@@ -75,8 +75,8 @@ export function ShareLinkPanel({ article, clientName }: { article: Article; clie
     <CardShell title="Share link">
       <div className="space-y-2.5 px-3 py-2.5">
         <p className="text-2xs leading-relaxed text-muted-foreground">
-          A link opens this article to any signed-in colleague who has it, whatever their access
-          to its client. The body stays hidden until they reveal it, and the reveal is recorded.
+          Any signed-in colleague with this link can open the article. The body stays hidden
+          until they reveal it, and the reveal is recorded.
         </p>
 
         {/*
@@ -90,8 +90,8 @@ export function ShareLinkPanel({ article, clientName }: { article: Article; clie
         */}
         {clientName && (
           <p className="text-2xs leading-relaxed text-muted-foreground">
-            A colleague who already has access to {clientName} does not need this link: they can
-            open the article either way, and revoking it does not change that.
+            Colleagues who already have access to {clientName} do not need this link. Revoking it
+            does not change that.
           </p>
         )}
 

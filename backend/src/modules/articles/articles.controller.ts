@@ -342,6 +342,9 @@ export class ArticlesController {
    * failure, across clients as well as within one. The reader sees what
    * they may see, which is decided by the read rules and not by the
    * query.
+   *
+   * A request that carries a share link's token gets an empty list. The
+   * link opens the one article, and the list is a way into others.
    */
   @Get(':idOrSlug/related')
   @ApiOperation({
@@ -351,7 +354,9 @@ export class ArticlesController {
       'the same error with the frames moved, or the same problem in ' +
       'different words. They are found by the same signals the search ' +
       'uses, so an article a search would have found is an article that is ' +
-      'listed here.',
+      'listed here.\n\n' +
+      'The list is empty when the request carries a share link\'s token. A ' +
+      'link opens the one article, and the list is a way into others.',
   })
   @ApiParam({
     name: 'idOrSlug',

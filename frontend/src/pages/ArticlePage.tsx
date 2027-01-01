@@ -57,6 +57,15 @@ export function ArticlePage() {
   const [searchParams] = useSearchParams();
   const shareToken = searchParams.get('share') ?? undefined;
 
+  /**
+   * Whether the page was opened through a share link.
+   *
+   * A link opens one article, and the page behaves as a link-opened
+   * page for as long as it is open: the link is what the reader has,
+   * so the link is what the page offers them.
+   */
+  const shared = Boolean(shareToken);
+
   useEffect(() => {
     setShareToken(shareToken);
     return () => setShareToken(undefined);
@@ -108,7 +117,7 @@ export function ArticlePage() {
    */
   const [pendingOutcome, setPendingOutcome] = useState<VerificationOutcome | null>(null);
 
-  const article = useArticle(slug, revealed, shareToken !== undefined);
+  const article = useArticle(slug, revealed, shared);
 
   /**
    * Whether this article is still a draft.
@@ -152,8 +161,8 @@ export function ArticlePage() {
    * what keeps it beside the article rather than behind it.
    */
   const revisions = useRevisions(slug, knownStatus !== undefined && knownStatus !== 'draft');
-  const related = useRelated(slug);
-  const projects = useProjects(Boolean(article.data?.clientId));
+  const related = useRelated(slug, !shared);
+  const projects = useProjects(Boolean(article.data?.clientId || article.data?.projectId));
   /**
    * The verdicts and the discussion.
    *
@@ -283,6 +292,17 @@ export function ArticlePage() {
 
   const client = clientName(clients, data.clientId);
   const project = projectName(projects.data, data.projectId);
+
+  /**
+   * Whether the project list is still on its way.
+   *
+   * The list is where the project name is looked up, and it is fetched
+   * after the article, so there is a moment where the name is unknown
+   * for a reason other than the reader's grants. "Restricted" says the
+   * reader may not see the project, and saying that before the list has
+   * arrived would say it to somebody who may.
+   */
+  const projectsPending = projects.isLoading;
 
   return (
     <div data-reading={reading ? 'true' : undefined}>
@@ -429,8 +449,14 @@ export function ArticlePage() {
               for. A reader who has read the fix and has the answer does
               not need it, and one who has not is not reading the bottom of
               the page.
+
+              A reader who came by a share link is not given it. The link
+              opens the one article, and the list is a way into others, so
+              showing it would hand out more than the link carries. The
+              API says the same thing and sends an empty list, so this is
+              the page keeping its half of the rule.
             */}
-            <RelatedArticles articles={related.data} />
+            {!shared && <RelatedArticles articles={related.data} />}
 
             <footer className="flex flex-wrap items-center gap-4 border-t border-border pt-4 text-xs">
               <Link to="/" className="text-primary hover:underline">
@@ -459,6 +485,7 @@ export function ArticlePage() {
               article={data}
               clientName={client}
               projectName={project}
+              projectsPending={projectsPending}
               revisions={revisions.data}
             />
           </aside>

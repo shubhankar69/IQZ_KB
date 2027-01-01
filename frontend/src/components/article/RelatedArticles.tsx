@@ -84,7 +84,7 @@ export function RelatedArticles({
 
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xs text-muted-foreground">
                   <span title="The client this article belongs to">
-                    {client ?? 'Cross-client'}
+                    {article.clientId ? (client ?? 'Restricted') : 'Cross-client'}
                   </span>
                   <SuccessRate worked={article.workedCount} total={article.totalCount} />
                 </div>
