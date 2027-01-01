@@ -13,8 +13,7 @@ import { APP_CONFIG } from '../config/config.module';
 import type { AppConfig } from '../config/configuration';
 import { AuditService } from './audit.service';
 import { AuditRetentionService } from './audit-retention.service';
-import { createApplicationClient, createIdentityClient } from './prisma';
-import { IDENTITY_DB } from './tokens';
+import { createApplicationClient } from './prisma';
 
 /**
  * The Prisma client is provided under the `PrismaClient` class token.
@@ -72,18 +71,6 @@ class DatabaseLifecycle implements OnModuleInit, OnModuleDestroy {
   }
 }
 
-/**
- * The privileged identity connection. See `IDENTITY_DB` for why it exists.
- */
-@Injectable()
-class IdentityDatabaseLifecycle implements OnModuleDestroy {
-  constructor(@Inject(IDENTITY_DB) private readonly db: PrismaClient) {}
-
-  async onModuleDestroy(): Promise<void> {
-    await this.db.$disconnect();
-  }
-}
-
 @Global()
 @Module({
   imports: [
@@ -105,17 +92,10 @@ class IdentityDatabaseLifecycle implements OnModuleDestroy {
       useFactory: (config: AppConfig, logger: PinoLogger) =>
         createApplicationClient(config, logger).client,
     },
-    {
-      provide: IDENTITY_DB,
-      inject: [APP_CONFIG, PinoLogger],
-      useFactory: (config: AppConfig, logger: PinoLogger) =>
-        createIdentityClient(config, logger).client,
-    },
     DatabaseLifecycle,
-    IdentityDatabaseLifecycle,
     AuditService,
     AuditRetentionService,
   ],
-  exports: [PrismaClient, IDENTITY_DB, AuditService],
+  exports: [PrismaClient, AuditService],
 })
 export class DbModule {}

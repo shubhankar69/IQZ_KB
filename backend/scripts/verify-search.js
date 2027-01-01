@@ -99,24 +99,21 @@ const SEARCH_SQL = `
 
 async function main() {
   const app = new Client({ connectionString: process.env.DATABASE_URL });
-  const identity = new Client({ connectionString: process.env.IDENTITY_DATABASE_URL });
   /**
-   * The superuser, for counting what each reader ought to see. The
-   * identity role bypasses RLS but is granted on the three identity
-   * tables only, so it cannot read `articles`.
+   * The superuser, for the rows the application role may not write:
+   * the user row of the probe reader, and the counting of what each
+   * reader ought to see.
    */
   const privileged = new Client({ connectionString: process.env.DATABASE_MIGRATION_URL });
 
   await app.connect();
-  await identity.connect();
   await privileged.connect();
 
   try {
     const who = await app.query('SELECT current_user');
     // The role name is the database's configuration rather than a fact
-    // about the caller, so only whether it is the application role is
-    // printed.
-    console.log(`Application connection is the application role: ${who.rows[0].current_user === 'iqz_app'}\n`);
+    // about the caller, so only the name is printed.
+    console.log(`Application connection is the role: ${who.rows[0].current_user}\n`);
 
     const rls = await app.query(`
       SELECT relname, relrowsecurity
@@ -126,10 +123,10 @@ async function main() {
     const enabled = rls.rows.filter((r) => r.relrowsecurity).length;
     console.log(`Row Level Security enabled on ${enabled} of ${rls.rows.length} tables.`);
 
-    // The seeded author is the reader. The lookup runs on the identity
+    // The seeded author is the reader. The lookup runs on the privileged
     // connection: the user row belongs to the identity path until the
     // application knows who the user is.
-    const seeded = await identity.query(
+    const seeded = await privileged.query(
       `SELECT id, email FROM users WHERE keycloak_sub = 'seed-system' LIMIT 1`,
     );
     if (seeded.rows.length === 0) {
@@ -208,7 +205,7 @@ async function main() {
      * searches above ran as is an admin, so neither of them says anything
      * about the grants. One of the two holds a grant and one holds none.
      */
-    const probe = await identity.query(`
+    const probe = await privileged.query(`
       INSERT INTO users (keycloak_sub, email, display_name, role)
       VALUES ('probe-nogrants', 'probe@example.invalid', 'Probe', 'developer')
       ON CONFLICT (keycloak_sub) DO UPDATE SET email = EXCLUDED.email
@@ -216,7 +213,7 @@ async function main() {
     `);
     const probeId = probe.rows[0].id;
 
-    const granted = await identity.query(`
+    const granted = await privileged.query(`
       SELECT u.id
         FROM users u
        WHERE u.role = 'developer'
@@ -254,7 +251,7 @@ async function main() {
      * which is what the rules are written against.
      */
     const asReader = async (id, keycloakSub, email, role) => {
-      const grants = await identity.query(
+      const grants = await privileged.query(
         `SELECT client_id FROM user_client_access
           WHERE user_id = $1 AND deleted_at IS NULL`,
         [id],
@@ -388,7 +385,7 @@ async function main() {
       );
     }
 
-    await identity.query('DELETE FROM users WHERE keycloak_sub = $1', [
+    await privileged.query('DELETE FROM users WHERE keycloak_sub = $1', [
       'probe-nogrants',
     ]);
 
@@ -397,7 +394,6 @@ async function main() {
     await db.$disconnect();
   } finally {
     await app.end();
-    await identity.end();
     await privileged.end();
   }
 }

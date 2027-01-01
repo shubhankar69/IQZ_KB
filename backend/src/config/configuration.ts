@@ -37,12 +37,6 @@ export const envSchema = z.object({
 
   DATABASE_URL: z.string().min(1),
   DATABASE_MIGRATION_URL: z.string().min(1).optional(),
-  /**
-   * The privileged identity connection. It is granted on the identity
-   * tables only, which is what lets the auth path read and provision the
-   * user row before it knows who the user is.
-   */
-  IDENTITY_DATABASE_URL: z.string().min(1),
 
   KEYCLOAK_BASE_URL: z.string().url(),
   KEYCLOAK_REALM: z.string().min(1),
@@ -192,7 +186,6 @@ export interface AppConfig {
   logPretty: boolean;
   databaseUrl: string;
   databaseMigrationUrl: string;
-  identityDatabaseUrl: string;
   keycloak: {
     baseUrl: string;
     realm: string;
@@ -274,7 +267,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logPretty: e.LOG_PRETTY ?? e.NODE_ENV === 'development',
     databaseUrl: e.DATABASE_URL,
     databaseMigrationUrl: e.DATABASE_MIGRATION_URL ?? e.DATABASE_URL,
-    identityDatabaseUrl: e.IDENTITY_DATABASE_URL,
     keycloak: {
       baseUrl,
       realm: e.KEYCLOAK_REALM,

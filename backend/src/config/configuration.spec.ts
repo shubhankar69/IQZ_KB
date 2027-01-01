@@ -43,7 +43,6 @@ function environment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
     NODE_ENV: 'test',
     API_PORT: '3000',
     DATABASE_URL: 'postgres://app@localhost:5432/iqz_kb',
-    IDENTITY_DATABASE_URL: 'postgres://identity@localhost:5432/iqz_kb',
     KEYCLOAK_BASE_URL: 'http://localhost:8080',
     KEYCLOAK_REALM: 'dev-realm',
     KEYCLOAK_CLIENT_ID: 'iqz-kb-web',

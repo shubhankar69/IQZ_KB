@@ -83,14 +83,12 @@ export function withUtcTimeZone(connectionString: string): string {
 }
 
 /**
- * The two Prisma clients.
+ * The Prisma client.
  *
- * There are two because there are two roles. The application role owns
- * nothing and is granted on the tables it needs and nothing else. The
- * identity role is granted on the three tables the auth path needs
- * before it knows who the user is. One client cannot be both, so
- * there are two, and the second one is a separate token
- * (`IDENTITY_DB`) that only the auth path injects.
+ * There is one connection, and it is the one the application runs on.
+ * The read rules live in the application, in `db/visibility.ts`, so the
+ * connection does not have to filter anything: the rules are in the
+ * query.
  *
  * The connection is a `pg` pool rather than Prisma's own, for two
  * reasons. The pool is ours, so the error handler that keeps a database
@@ -189,18 +187,10 @@ export function createPrismaClient(
   return { client, pool };
 }
 
-/** The client for the application role. */
+/** The client for the application. */
 export function createApplicationClient(
   config: AppConfig,
   logger: PinoLogger,
 ): { client: PrismaClient; pool: Pool } {
   return createPrismaClient(config.databaseUrl, logger, 'application');
-}
-
-/** The client for the privileged identity role. */
-export function createIdentityClient(
-  config: AppConfig,
-  logger: PinoLogger,
-): { client: PrismaClient; pool: Pool } {
-  return createPrismaClient(config.identityDatabaseUrl, logger, 'identity');
 }

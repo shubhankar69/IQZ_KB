@@ -613,18 +613,24 @@ rules were dropped by migration `2_remove_row_level_security`: they were a
 second copy of rules the application already enforces, and a second copy is a
 copy that can drift.
 
-Three roles exist, and the separation is load-bearing:
+Three roles exist, and the application runs on the superuser:
 
 | Role | Used for | Grants |
 |---|---|---|
-| `iqz_admin` | Migrations. Owns the schema. | Everything (superuser) |
-| `iqz_app` | The application at runtime. Owns nothing. | Read and write on the tables, nothing else |
-| `iqz_identity` | The identity connection only. | Read and write on `users`, `user_client_access`, `clients` only |
+| `postgres` | The application at runtime, and the migrations. | Everything |
 
-`iqz_identity` exists because resolving a principal means reading and
-provisioning the user row *before* the application knows who the user is, and
-the user row belongs to the identity path alone. It is not a member of
-`iqz_app`, so the application role cannot escalate to it.
+The application has one connection, `DATABASE_URL`, and it is the superuser.
+The read rules are in the application, so the database has nothing to refuse.
+A deployment that wants the database to be able to refuse a query points
+`DATABASE_URL` at a limited account instead; the rules are in the query, so
+they hold whichever role the application connects as.
+
+Two more roles existed until migration `3_drop_the_unused_roles`: `iqz_app`,
+which the application ran on, and `iqz_identity`, which the sign-in path ran
+on. The migrations before that one grant to them, so they have to exist
+while the migrations run; the last one takes the grants away and drops them.
+`npm run db:create` creates them only when it creates the database, for
+that reason.
 
 ### The read rules
 
@@ -652,8 +658,8 @@ other, because each has an `OR` of its own.
 ### Helper functions
 
 All `SECURITY DEFINER`, owned by the migration role (a superuser). Executable
-by `iqz_app` and by nobody else: two of them delete, and they take no
-argument about who is calling.
+by the owner, and by nobody else: two of them delete, and they
+take no argument about who is calling.
 
 | Function | Returns |
 |---|---|

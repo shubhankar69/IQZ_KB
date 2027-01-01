@@ -73,6 +73,9 @@ Paths are under `backend/src/modules/`.
 | 8 | Update comments and docs that say RLS does the filtering | Repositories, `README.md`, `docs/` | They match the code | Done. |
 | 9 | The failing-search list, which was still left to the policies | `analytics/analytics.repository.ts` | A developer sees their own failing searches and nobody else's, on a connection that bypasses the policies | Done, 2027-01-01. The filter is in the query. Two tests in the integration suite and one check in `scripts/verify-roles.js` hold it. |
 | 10 | Drop the policies | `prisma/migrations/2_remove_row_level_security/` | No table has Row Level Security and no policy is left | Done, 2027-01-01. See "The policies, dropped" below. |
+| 11 | One connection, on the superuser | `db/`, `config/` | The application has one URL and one role | Done, 2027-01-01. The two connections the roles separated are one, and the application runs on `postgres`. The rules are in the query, so they hold on any role. |
+| 12 | Drop the roles the application no longer connects as | `prisma/migrations/3_drop_the_unused_roles/` | `iqz_app` and `iqz_identity` are gone, default privileges and all | Done, 2027-01-01. They could log in, and `iqz_app` carried a default privilege that would have handed it every table created from here on. |
+| 13 | The audit log, append-only against the application again | `prisma/migrations/4_the_audit_log_is_append_only_again/` | An `UPDATE` or a `DELETE` on `audit_log` is refused, and the retention sweep still works | Done, 2027-01-01. The trigger exempted the role that owns the schema, and the application had become that role. The exemption is the sweep now: it sets a flag in the transaction it runs in. |
 
 For step 6: the routes that change data carry `@Roles` checks already, apart from session, view, click and tag detection routes, which are reads. The ownership checks in the services are confirmed route by route.
 
@@ -103,6 +106,7 @@ The count was 9 of 20 in the first version of this record, and 21 tests in the s
 - Role tests are the protection, so add one with every new route that returns data.
 - A superuser connection gives the application full database power. Use a limited account in production, even without RLS.
 - With the policies gone, the database no longer holds a copy of any rule. A forgotten rule is now a hole with nothing behind it, and the role tests are the only thing that notices.
+- The application now runs on the superuser, so the database refuses nothing at all. The one guard that survived was the trigger on the audit log, and it exempted the superuser: the application could rewrite the audit trail. Migration `4_the_audit_log_is_append_only_again` took that exemption away and gave it to the retention sweep instead, so the log is append-only against the application again.
 
 ## The policies, dropped
 

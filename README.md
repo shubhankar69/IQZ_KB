@@ -103,17 +103,20 @@ cd backend
 DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:create
 ```
 
-> **Do not point the application at the `postgres` role.** It is a superuser,
-> and a superuser would be able to read and write every row of every table,
-> whatever the application asks for. The application uses a separate
-> non-superuser role instead, one that owns nothing and is granted on the
-> tables and nothing else.
->
-> The read rules are in the application
+> **The application runs on the `postgres` role.** It is a superuser, so
+> the application can read and write every row of every table and can
+> alter the schema. That is a deliberate choice for a local setup: the
+> read rules are in the application
 > ([`backend/src/db/visibility.ts`](backend/src/db/visibility.ts)), and the
-> database no longer holds a second copy of them: there is no Row Level
-> Security left (migration `2_remove_row_level_security`). The application is
-> the only thing that decides who may read and write what.
+> database no longer holds a second copy of them, so there is nothing for
+> a limited account to be refused by. One connection string, one role, and
+> the application is the only thing that decides who may read and write
+> what.
+>
+> A deployment that wants the database to be able to refuse a query should
+> point `DATABASE_URL` at a limited account instead. Nothing else changes:
+> the rules are in the query, so they hold whichever role the application
+> connects as.
 
 **C: Windows, with PostgreSQL and Node.js already installed.** No Docker, and
 the two services that are not PostgreSQL run as ordinary programs: Keycloak
@@ -585,16 +588,22 @@ another client, and that a viewer cannot write anything at all. The script
 does not say which connection is in use, because the answer has to be the
 same either way.
 
-The application connects as `iqz_app`, which owns nothing and is not a
-superuser. Migrations run as `iqz_admin`. The grant is what a connection may
-do now: `iqz_app` may read and write the tables and nothing else, and it
-cannot alter the schema.
+The application connects with one URL, `DATABASE_URL`, and it runs on the
+PostgreSQL superuser. Migrations use `DATABASE_MIGRATION_URL`, which points
+at the same superuser.
 
-A third role, `iqz_identity`, is granted on only the three identity tables.
-Resolving a principal means reading and provisioning the user row *before*
-the application knows who the user is, and the user row belongs to the
-identity path alone. `iqz_identity` is not a member of `iqz_app`, so the
-application role cannot escalate to it.
+A superuser connection gives the application the whole database: every row,
+every table, and the schema itself. The read rules are in the application,
+so the database has nothing to refuse and nothing to say. A deployment that
+wants the database to be able to refuse a query points `DATABASE_URL` at a
+limited account instead; the rules are in the query, so they hold either
+way.
+
+The roles `iqz_app` and `iqz_identity` are gone. Migration
+`3_drop_the_unused_roles` takes their privileges away and drops them: they
+were left over from when the application ran on one and the sign-in path on
+the other, and a left-over role that can log in and holds a grant on every
+table is a way in that nobody is watching.
 
 ### Audit columns
 

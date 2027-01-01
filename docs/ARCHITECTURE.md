@@ -865,18 +865,25 @@ for a realm configured that way; see §3.
 `user_client_access`, reconciled on every token resolution so a revoked group
 revokes access without a re-login.
 
-**Database roles.** Three Postgres roles, and the separation is load-bearing:
+**Database roles.** The application runs on the PostgreSQL superuser, with one
+connection (`DATABASE_URL`), and the read rules are in the application, so the
+database has nothing to refuse and nothing to say:
 
 | Role | Used for | Grants |
 |---|---|---|
-| `iqz_admin` | Migrations. Owns the schema. | Everything (superuser) |
-| `iqz_app` | The application at runtime. Owns nothing. | Read and write on the tables, nothing else |
-| `iqz_identity` | The identity connection only. | Read and write on the three identity tables only |
+| `postgres` | The application at runtime, and the migrations. | Everything |
 
-`iqz_identity` exists because resolving a principal means reading and
-provisioning the user row *before* the application knows who the user is, and
-the user row belongs to the identity path alone. It is not a member of `iqz_app`,
-so the application role cannot escalate to it.
+A superuser connection gives the application the whole database: every row,
+every table, and the schema. That is a deliberate choice for a local setup, and
+a deployment that wants the database to be able to refuse a query points
+`DATABASE_URL` at a limited account instead. Nothing else changes: the rules
+are in the query, so they hold whichever role the application connects as.
+
+The roles `iqz_app` and `iqz_identity` are gone. Migration
+`3_drop_the_unused_roles` takes their privileges away and drops them: they
+were left over from when the application ran on one and the sign-in path on
+the other, and a left-over role that can log in and holds a grant on every
+table is a way in that nobody is watching.
 
 There is no Row Level Security (migration `2_remove_row_level_security`). The
 read rules are in the application, so the grant is all the database says about
@@ -1097,11 +1104,15 @@ and the audit trail intact.
 Two more are marked `n/a` for a different reason:
 
 **The audit log is append-only.** Nothing in the codebase updates or
-deletes a row of it, and the database refuses to: the application role
-holds `INSERT` and `SELECT` only, and a trigger rejects an `UPDATE` or a
-`DELETE` even if a grant is restored. That property is the whole point (an
-audit log that can be edited is not evidence of anything), so the console
-offers no button that would do it, and neither does the database.
+deletes a row of it, and the database refuses to: a trigger rejects an
+`UPDATE` or a `DELETE`, and the only exception is the retention sweep,
+which says it is a sweep by setting a flag in the transaction it runs in
+(migration `4_the_audit_log_is_append_only_again`). The exemption used to be
+by role, and the application moved to the role that owned the schema, so
+the exemption became the application and the log was not append-only
+against it. That property is the whole point (an audit log that can be
+edited is not evidence of anything), so the console offers no button that
+would do it, and neither does the database.
 
 **A client-access grant has nothing to update.** It is set membership: a
 grant is either present or not. Granting and revoking are the only two
@@ -1445,7 +1456,7 @@ Rules that are not absolute, and the reason for each:
 | The search's SQL lives in `search-query.ts`, not in a repository | A search is one `WITH` clause that four queries select from: the results and the three facet counts. It has to be the same set of rows in all four, or the facet counts describe a different search than the results. It cannot be expressed as a row-by-row fetch. |
 | The view counter is moved by a trigger, not by the application | A reader who may read an article is not necessarily allowed to write to one (a viewer may read and may not change) and the count is not a change to the article. The trigger runs as the owner of the schema, so the count moves for every reader and the audit columns stay untouched: reading an article does not change it. |
 | The view is counted after the answer, not before it | A reader came to read an article, not to wait for a counter. The endpoint answers "noted", and the counting happens afterwards, in the background, with the failure caught and logged rather than left to escape. |
-| The auth module reads through the identity connection | Resolving a principal means reading and provisioning the user row *before* the application knows who the user is, and the user row belongs to the identity path alone. The `iqz_identity` role is granted on the three identity tables and nothing else. Its queries live in `IdentityRepository`, so the rule that SQL is written in a repository holds here too. |
+| The auth module reads the user row through its own repository | Resolving a principal means reading and provisioning the user row *before* the application knows who the user is, and the user row belongs to that path alone. Its queries live in `IdentityRepository`, so the rule that SQL is written in a repository holds here too. It used to have a connection of its own, on a role granted on three tables; that connection went when the application moved to the superuser, and nothing else changed. |
 | `withUser` is the single choke point for application queries | It is stated in `db/database.ts` and it holds, with the exceptions above. The reason it matters: a query that bypasses it runs without the caller's identity, and so without the share link and without the caller's stamp on the rows it writes. The read rules do not depend on it: they are in the query itself. |
 | The excerpt is sent as segments rather than as marked-up text | `ts_headline` marks the matched words with a pair of delimiters, and the delimiters had to change. `<mark>` is text an author can write, so a symptom containing one makes the boundary ambiguous, and the client that parses an ambiguous boundary is the client that can be handed a script. The delimiters are private-use characters, stripped out of the source text before the search runs, and the API returns the pieces with a flag rather than a string with tags in it. |
 

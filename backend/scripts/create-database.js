@@ -91,21 +91,33 @@ async function main() {
   try {
     console.log('Connected as a superuser.');
 
-    // ---- Roles ---------------------------------------------------------
-    const appCreated = await ensureRole(client, APP_ROLE, APP_ROLE_PASSWORD);
-    const identityCreated = await ensureRole(client, IDENTITY_ROLE, IDENTITY_ROLE_PASSWORD);
-
-    console.log(
-      `Roles ready: ${APP_ROLE}${appCreated ? ' (created)' : ''}, ` +
-        `${IDENTITY_ROLE}${identityCreated ? ' (created)' : ''}`,
-    );
-
     // ---- Database ------------------------------------------------------
     // CREATE DATABASE cannot run inside a transaction block, so it is
     // issued directly and the "already exists" case is handled.
     const exists = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [DB_NAME]);
+    const created = exists.rowCount === 0;
 
-    if (exists.rowCount === 0) {
+    // ---- Roles ---------------------------------------------------------
+    // The roles the migrations grant to. They are created with the
+    // database and not with the cluster, because the last migration
+    // drops them again: a database that was built from the migrations
+    // has no `iqz_app` and no `iqz_identity` left, and recreating them
+    // here would put back two login-capable roles that nobody wants.
+    //
+    // They have to exist while the migrations run, because the earlier
+    // ones grant to them. A database that exists but was never migrated
+    // needs them created by hand.
+    if (created) {
+      const appCreated = await ensureRole(client, APP_ROLE, APP_ROLE_PASSWORD);
+      const identityCreated = await ensureRole(client, IDENTITY_ROLE, IDENTITY_ROLE_PASSWORD);
+
+      console.log(
+        `Roles ready: ${APP_ROLE}${appCreated ? ' (created)' : ''}, ` +
+          `${IDENTITY_ROLE}${identityCreated ? ' (created)' : ''}`,
+      );
+    }
+
+    if (created) {
       await client.query(await buildStatement(client, 'CREATE DATABASE %I', DB_NAME));
       console.log(`Created database "${DB_NAME}".`);
     } else {
@@ -116,13 +128,19 @@ async function main() {
     // Table-level grants are applied by the migrations, which run against
     // this database. Schema-level USAGE is granted there too, because the
     // `public` schema is per-database.
-    for (const role of [APP_ROLE, IDENTITY_ROLE]) {
-      await client.query(
-        await buildStatement(client, 'GRANT CONNECT ON DATABASE %I TO %I', DB_NAME, role),
-      );
-    }
+    //
+    // The CONNECT grant on the database is the only one that has to
+    // happen here, and it goes to the roles the migrations grant to,
+    // which exist only on a database that was just created.
+    if (created) {
+      for (const role of [APP_ROLE, IDENTITY_ROLE]) {
+        await client.query(
+          await buildStatement(client, 'GRANT CONNECT ON DATABASE %I TO %I', DB_NAME, role),
+        );
+      }
 
-    console.log(`Granted CONNECT on "${DB_NAME}".`);
+      console.log(`Granted CONNECT on "${DB_NAME}".`);
+    }
 
     /**
      * The environment file, with the values this machine actually uses.
@@ -138,16 +156,14 @@ async function main() {
     console.log('\nPut these in backend/.env:');
     console.log('');
     console.log(
-      `  DATABASE_URL=postgres://${APP_ROLE}:${APP_ROLE_PASSWORD}@${parts.host}:${parts.port}/${DB_NAME}`,
+      `  DATABASE_URL=postgres://${parts.username}:<the superuser's password>@${parts.host}:${parts.port}/${DB_NAME}`,
     );
     console.log(
       `  DATABASE_MIGRATION_URL=postgres://${parts.username}:<the superuser's password>@${parts.host}:${parts.port}/${DB_NAME}`,
     );
-    console.log(
-      `  IDENTITY_DATABASE_URL=postgres://${IDENTITY_ROLE}:${IDENTITY_ROLE_PASSWORD}@${parts.host}:${parts.port}/${DB_NAME}`,
-    );
-    console.log('\nThe migration connection is the superuser, because the');
-    console.log('migrations create the extensions, the tables and the policies.');
+    console.log('\nThe application runs on the superuser, and so do the');
+    console.log('migrations: the read rules are in the application, and the');
+    console.log('database is there to hold the rows.');
 
     console.log('\nDone. Next:');
     console.log('  npm run db:migrate');

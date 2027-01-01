@@ -1,20 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { Role } from '../../shared';
 import type { UserSelect } from '../../db/types';
 import { asUser } from '../../db/types';
 import { createStamp, deleteStamp, undeleteStamp } from '../../db/audit-columns';
-import { IDENTITY_DB } from '../../db/tokens';
 
 /**
- * Data access through the *identity* connection.
+ * Data access for the identity path.
  *
- * This is the one repository that does not go through the application
- * role. Resolving a principal means reading and provisioning the user row
- * *before* the application knows who the user is, and the user row
- * belongs to the identity path alone. The `iqz_identity` role is granted
- * on the three identity tables and nothing else, so it can read the user
- * row and nothing more.
+ * Resolving a principal means reading and provisioning the user row
+ * *before* the application knows who the user is. The row belongs to the
+ * identity path alone, so it is written here and nowhere else.
  *
  * The rule is the same as everywhere else: the rows are read and written
  * here, and the policy (who may sign in, what their grants are) lives
@@ -22,7 +18,7 @@ import { IDENTITY_DB } from '../../db/tokens';
  */
 @Injectable()
 export class IdentityRepository {
-  constructor(@Inject(IDENTITY_DB) private readonly db: PrismaClient) {}
+  constructor(private readonly db: PrismaClient) {}
 
   /**
    * The user row for an identity-provider subject.

@@ -23,8 +23,10 @@ const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
  * out about.
  *
  * The removal is the function `app_purge_audit_log`, which is
- * `SECURITY DEFINER` because the application role may not delete a row
- * of `audit_log`. See migration 026.
+ * `SECURITY DEFINER` and the only thing that may delete a row of
+ * `audit_log`: the trigger on the table refuses every other change, and
+ * the sweep says it is a sweep by setting a flag in the transaction it
+ * runs in. See migration 026 and migration 004.
  */
 @Injectable()
 export class AuditRetentionService implements OnModuleInit, OnModuleDestroy {
