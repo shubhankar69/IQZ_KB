@@ -47,9 +47,9 @@ export function updateStamp<UserId extends string | null>(userId: UserId, now: D
 /**
  * The stamp for a row being deleted.
  *
- * The row is kept (it is stamped, and the Row Level Security policies
- * hide it) so that the deletion itself is on the record rather than
- * only the absence of the row.
+ * The row is kept (it is stamped, and every read hides it) so that the
+ * deletion itself is on the record rather than only the absence of the
+ * row.
  */
 export function deleteStamp<UserId extends string | null>(userId: UserId, now: Date = new Date()) {
   return {

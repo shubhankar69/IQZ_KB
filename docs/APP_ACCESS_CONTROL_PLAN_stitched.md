@@ -1,8 +1,9 @@
 # Plan: move access checks into the application
 
 **Status:** implemented, 2026-12-31. Amended 2027-01-01: the rule for the
-failing-search list was added, and one number in the record was corrected.
-The plan is kept as the record of what was decided and why.
+failing-search list was added, the policies were dropped, and one number in
+the record was corrected. The plan is kept as the record of what was decided
+and why.
 
 ## Goal
 
@@ -71,6 +72,7 @@ Paths are under `backend/src/modules/`.
 | 7 | Test all four roles through the API, then run the `verify:*` scripts | `backend/scripts/` | `npm run verify:auth` passes while connected as `postgres` | Done. `scripts/verify-roles.js` is new (`npm run verify:roles`). Every `verify:*` script passes on both connections. |
 | 8 | Update comments and docs that say RLS does the filtering | Repositories, `README.md`, `docs/` | They match the code | Done. |
 | 9 | The failing-search list, which was still left to the policies | `analytics/analytics.repository.ts` | A developer sees their own failing searches and nobody else's, on a connection that bypasses the policies | Done, 2027-01-01. The filter is in the query. Two tests in the integration suite and one check in `scripts/verify-roles.js` hold it. |
+| 10 | Drop the policies | `prisma/migrations/2_remove_row_level_security/` | No table has Row Level Security and no policy is left | Done, 2027-01-01. See "The policies, dropped" below. |
 
 For step 6: the routes that change data carry `@Roles` checks already, apart from session, view, click and tag detection routes, which are reads. The ownership checks in the services are confirmed route by route.
 
@@ -100,7 +102,37 @@ The count was 9 of 20 in the first version of this record, and 21 tests in the s
 - A new query that leaves out the check shows data it should not, with no error. **This is why the rules are in one module**: a query carries them by calling `articleScope`, and the call is visible in the code.
 - Role tests are the protection, so add one with every new route that returns data.
 - A superuser connection gives the application full database power. Use a limited account in production, even without RLS.
+- With the policies gone, the database no longer holds a copy of any rule. A forgotten rule is now a hole with nothing behind it, and the role tests are the only thing that notices.
+
+## The policies, dropped
+
+The policies were out of scope when this plan was written, and they were dropped on 2027-01-01, in the migration `2_remove_row_level_security`. The reason is the one in the risks above: two copies of a rule are a copy that can drift, and the copy in the database was the one nobody read.
+
+What the migration does:
+
+| # | Work | Done when |
+|---:|---|---|
+| 1 | Every policy on every table is dropped, and Row Level Security is switched off on every table that had it | No table has it and no policy is left |
+| 2 | The identity role loses `BYPASSRLS` and is granted on the three identity tables only | It can reach `users`, `user_client_access` and `clients`, and nothing else |
+| 3 | The `app_*` functions are revoked from `PUBLIC` and granted to the application role | Two of them delete, and they take no argument about who is calling |
+
+The functions stay, because the application calls them: `app_shared_article_ids()` opens the article a share link names, `app_display_names()` gives an article its author, and the rest are the counters and the purge functions. They are `SECURITY DEFINER`, so they work with the policies gone.
+
+What moved into the application with them:
+
+- The audit log. The `audit_log_select` policy admitted administrators only, and the rule is now in the repository that reads it: a reader who is not an administrator is given an empty page.
+- The failing-search list. The `search_queries_select` policy admitted a reader's own rows and an administrator's, and the rule is now in the query (step 9 above).
+
+What did not move, because the application already did it:
+
+- Every read of a client, a project or an article. The rules are in [`visibility.ts`](../backend/src/db/visibility.ts) and every query carries them.
+- Every child table. Comments, verifications, attachments, revisions, code blocks, share links and bookmarks are filtered by the visibility of the article they hang off.
+- The write rules. The routes carry the role guards and the services carry the ownership checks.
+
+Two suites tested the policies rather than the application, and were rewritten to test the application instead: `article-share-links.integration.spec.ts` reads through the repository, and `scripts/verify-search.js` asks the repository what a reader may see. Both fail if the rules are switched off, which is what they are for.
 
 ## Out of scope
 
 Dropping the RLS policies. A superuser ignores them, so nothing here depends on it. If they are removed later, do it with a new migration and do not edit the existing ones. Database functions the application calls, such as `app_shared_article_ids`, must stay.
+
+(Superseded on 2027-01-01: the policies were dropped, as described above.)

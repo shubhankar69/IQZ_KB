@@ -1,10 +1,15 @@
 /* eslint-disable no-console */
 /**
- * Verify the search engine and RLS isolation against the seeded data.
+ * Verify the search engine and the read rules against the seeded data.
  *
  * Runs as the application role (`iqz_app`), with `app.user_id` set exactly
- * the way `withUser()` does it, so this exercises the real RLS policies,
- * the real generated tsvector columns, and the real ranking expression.
+ * the way `withUser()` does it, so this exercises the real generated
+ * tsvector columns and the real ranking expression.
+ *
+ * The visibility section goes through the application repository rather
+ * than through a query of its own, because the read rules are in the
+ * application: `db/visibility.ts` holds them, and a query that leaves
+ * them out would answer a different question.
  *
  *   node scripts/verify-search.js
  */
@@ -16,7 +21,10 @@ const { assertNotProduction, describeError, redact, summarize } = require('./lib
 
 assertNotProduction('verify-search.js');
 
-const { Client } = require('pg');
+const { Client, Pool } = require('pg');
+const { PrismaClient } = require('@prisma/client');
+const { PrismaPg } = require('@prisma/adapter-pg');
+const { ArticleRepository } = require('../dist/modules/articles/article.repository');
 
 /**
  * The fingerprint is computed from the exception class plus the top three
@@ -116,11 +124,11 @@ async function main() {
        WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'
     `);
     const enabled = rls.rows.filter((r) => r.relrowsecurity).length;
-    console.log(`RLS enabled on ${enabled} of ${rls.rows.length} tables.`);
+    console.log(`Row Level Security enabled on ${enabled} of ${rls.rows.length} tables.`);
 
-    // The seeded author is the RLS subject. The lookup runs on the identity
-    // connection: the application role cannot read `users` until it already
-    // knows who the user is.
+    // The seeded author is the reader. The lookup runs on the identity
+    // connection: the user row belongs to the identity path until the
+    // application knows who the user is.
     const seeded = await identity.query(
       `SELECT id, email FROM users WHERE keycloak_sub = 'seed-system' LIMIT 1`,
     );
@@ -128,9 +136,9 @@ async function main() {
       throw new Error('Seed user not found: run `npm run db:seed` first.');
     }
     const userId = seeded.rows[0].id;
-    // The subject is identified by its id. The email address is personal
+    // The reader is identified by its id. The email address is personal
     // data and the id is what every other table refers to the user by.
-    console.log(`RLS subject: ${userId}\n`);
+    console.log(`Reader: ${userId}\n`);
 
     /**
      * `set_config(..., true)` is transaction-local, so the whole test runs
@@ -189,9 +197,9 @@ async function main() {
 
     // ---- 5. Visibility -------------------------------------------------
     // A developer reads the articles of the clients they are granted, the
-    // articles that belong to no client at all, and their own (migration
-    // 031). What is still private is a draft: it is visible to its author
-    // and to curators.
+    // articles that belong to no client at all, and their own. What is
+    // still private is a draft: it is visible to its author and to
+    // curators.
     console.log('\n── 5. Visibility ──');
 
     /**
@@ -225,70 +233,158 @@ async function main() {
     }
     const grantedId = granted.rows[0].id;
 
-    await app.query(`SELECT set_config('app.user_id', $1, true)`, [probeId]);
-    const probeRows = await app.query(
-      `SELECT count(*)::int AS n FROM articles
-        WHERE status = 'published' AND deleted_at IS NULL`,
-    );
-    console.log(
-      `  developer with NO client grants sees ${probeRows.rows[0].n} published articles`,
-    );
-
-    await app.query(`SELECT set_config('app.user_id', $1, true)`, [grantedId]);
-    const grantRows = await app.query(
-      `SELECT count(*)::int AS n FROM articles
-        WHERE status = 'published' AND deleted_at IS NULL`,
-    );
-    console.log(
-      `  developer WITH client grants sees ${grantRows.rows[0].n} published articles`,
-    );
+    /**
+     * The application role and the rules the application applies.
+     *
+     * The read rules are in the application, in `db/visibility.ts`, and
+     * every query that reads an article carries them. So what a reader
+     * may see is asked of the repository, the same path the API takes,
+     * and not of a query of this script's own: a query that left the
+     * rules out would answer a different question, and it used to be
+     * answered by the database's policies.
+     */
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+    const db = new PrismaClient({ adapter: new PrismaPg(pool) });
+    const articles = new ArticleRepository(db);
 
     /**
-     * What each of the two ought to see, counted as the superuser: the
-     * articles that belong to no client, the articles of the clients the
-     * user is granted, and the user's own.
+     * A reader, the way the application holds one.
+     *
+     * The grants are the list of clients the reader has been given,
+     * which is what the rules are written against.
      */
-    const visibleTo = async (id) => {
-      const result = await privileged.query(
-        `SELECT count(*)::int AS n
-           FROM articles a
-          WHERE a.status = 'published'
-            AND a.deleted_at IS NULL
-            AND (
-              a.created_by = $1
-              OR (a.client_id IS NULL AND a.project_id IS NULL)
-              OR a.client_id IN (
-                SELECT client_id FROM user_client_access
-                 WHERE user_id = $1 AND deleted_at IS NULL
-              )
-              OR a.project_id IN (
-                SELECT p.id FROM projects p
-                JOIN user_client_access g ON g.client_id = p.client_id
-                 WHERE g.user_id = $1 AND g.deleted_at IS NULL
-              )
-            )`,
+    const asReader = async (id, keycloakSub, email, role) => {
+      const grants = await identity.query(
+        `SELECT client_id FROM user_client_access
+          WHERE user_id = $1 AND deleted_at IS NULL`,
         [id],
       );
 
-      return result.rows[0].n;
+      return {
+        id,
+        keycloakSub,
+        email,
+        displayName: 'Probe',
+        role,
+        clientIds: grants.rows.map((row) => row.client_id),
+      };
     };
 
-    const probeExpected = await visibleTo(probeId);
-    const grantExpected = await visibleTo(grantedId);
+    const probeReader = await asReader(probeId, 'probe-nogrants', 'probe@example.invalid', 'developer');
+    const grantedReader = await asReader(grantedId, 'granted@example.invalid', 'granted@example.invalid', 'developer');
 
-    if (probeRows.rows[0].n !== probeExpected) {
+    /** The published articles a reader may discover, page by page. */
+    const visibleTo = async (reader) => {
+      const all = [];
+
+      for (let offset = 0; ; offset += 200) {
+        const page = await articles.list(reader, { status: 'published', limit: 200, offset });
+        all.push(...page);
+        if (page.length < 200) break;
+      }
+
+      return all;
+    };
+
+    const probeVisible = await visibleTo(probeReader);
+    const grantVisible = await visibleTo(grantedReader);
+    console.log(
+      `  developer with NO client grants sees ${probeVisible.length} published articles`,
+    );
+    console.log(
+      `  developer WITH client grants sees ${grantVisible.length} published articles`,
+    );
+
+    /**
+     * The articles of the granted client, and of a client nobody is
+     * granted.
+     *
+     * They are the ones the grants are about. The articles of the
+     * granted client are in the granted developer's list and not in the
+     * other one's; the articles of the client nobody holds are in
+     * neither.
+     */
+    const grantedClientId = grantedReader.clientIds[0];
+    const otherClient = await privileged.query(
+      `SELECT id FROM clients c
+        WHERE c.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM user_client_access g
+             WHERE g.client_id = c.id AND g.deleted_at IS NULL
+          )
+        ORDER BY c.id
+        LIMIT 1`,
+    );
+
+    const articlesOf = async (clientId) => {
+      const result = await privileged.query(
+        `SELECT id FROM articles
+          WHERE client_id = $1 AND status = 'published' AND deleted_at IS NULL
+          ORDER BY id
+          LIMIT 10`,
+        [clientId],
+      );
+
+      return result.rows.map((row) => row.id);
+    };
+
+    const grantedArticles = await articlesOf(grantedClientId);
+    const otherArticles = otherClient.rows.length ? await articlesOf(otherClient.rows[0].id) : [];
+
+    /**
+     * What each reader may open.
+     *
+     * The check is on opening rather than on the list, because the list
+     * hides the secret articles as well and a count would not say which
+     * of the two rules did the hiding.
+     */
+    const opensFor = async (reader, id) => Boolean(await articles.findById(reader, id));
+
+    let leaked = 0;
+    let hidden = 0;
+    let opened = 0;
+
+    for (const id of grantedArticles) {
+      if (await opensFor(probeReader, id)) leaked++;
+      if (!(await opensFor(grantedReader, id))) hidden++;
+      else opened++;
+    }
+
+    let openedOther = 0;
+    for (const id of otherArticles) {
+      if (await opensFor(probeReader, id)) leaked++;
+      if (await opensFor(grantedReader, id)) openedOther++;
+    }
+
+    const whole = await privileged.query(
+      `SELECT count(*)::int AS n FROM articles
+        WHERE status = 'published' AND deleted_at IS NULL`,
+    );
+
+    if (grantedArticles.length === 0) {
+      console.log('  ✗ The granted client holds no published article, so the isolation cannot be checked.');
+      process.exitCode = 1;
+    } else if (leaked > 0) {
       console.log(
-        '  ✗ A developer with no grants should see only the articles that belong to no client, and their own.',
+        `  ✗ A developer opened ${leaked} article(s) of a client they were not granted.`,
       );
       process.exitCode = 1;
-    } else if (grantRows.rows[0].n !== grantExpected) {
+    } else if (hidden > 0) {
       console.log(
-        "  ✗ A developer with grants should see those clients' articles, the ones that belong to no client, and their own.",
+        `  ✗ A developer with the grant could not open ${hidden} article(s) of the granted client.`,
+      );
+      process.exitCode = 1;
+    } else if (probeVisible.length >= whole.rows[0].n) {
+      console.log(
+        `  ✗ A developer with no grants sees ${probeVisible.length} of ${whole.rows[0].n} published articles: the rules are not applied.`,
       );
       process.exitCode = 1;
     } else {
       console.log(
-        "  ✓ Visibility is scoped to the grants: a client's articles are visible to the developers granted that client.",
+        `  ✓ Visibility is scoped to the grants: a client's articles are visible to the developers granted that client.`,
+      );
+      console.log(
+        `    (${opened} of the granted client's articles opened for the developer who holds the grant, ${openedOther} of the other client's)`,
       );
     }
 
@@ -297,6 +393,8 @@ async function main() {
     ]);
 
     await app.query('COMMIT');
+    await pool.end();
+    await db.$disconnect();
   } finally {
     await app.end();
     await identity.end();

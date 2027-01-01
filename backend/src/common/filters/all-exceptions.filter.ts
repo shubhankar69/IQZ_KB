@@ -57,14 +57,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = context.getRequest<RequestWithContext>();
 
     /**
-     * A Row Level Security refusal is an authorization decision.
+     * A privilege refusal is an authorization decision.
      *
-     * The policies on the tables are the backstop for the access model,
-     * and they refuse a write that the caller may not make with a
-     * `42501`. That is the backstop working: the server is not broken,
-     * the request was. Answered as a 500 it told the caller the service
-     * had failed, and it put what is really an authorization decision
-     * into the error log and the 500 counter.
+     * The database refuses a write that the caller may not make with a
+     * `42501`, and that is the answer working: the server is not
+     * broken, the request was. Answered as a 500 it told the caller
+     * the service had failed, and it put what is really an authorization
+     * decision into the error log and the 500 counter.
      *
      * The translation is here rather than in each service because the
      * refusal can arrive on any write, and a rule that is written down

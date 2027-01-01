@@ -1,524 +1,5 @@
 {
-  "policies": [
-    {
-      "table": "article_code_blocks",
-      "policy": "article_code_blocks_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_code_blocks",
-      "policy": "article_code_blocks_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_code_blocks",
-      "policy": "article_code_blocks_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_code_blocks.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_code_blocks",
-      "policy": "article_code_blocks_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_code_blocks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_impressions",
-      "policy": "article_impressions_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_impressions.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_impressions",
-      "policy": "impressions_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))"
-    },
-    {
-      "table": "article_impressions",
-      "policy": "impressions_update",
-      "command": "w",
-      "using_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))",
-      "check_expr": "((deleted_at IS NULL) AND (EXISTS ( SELECT 1\n   FROM search_queries q\n  WHERE ((q.id = article_impressions.query_id) AND (q.created_by = app_current_user_id()) AND (q.deleted_at IS NULL)))))"
-    },
-    {
-      "table": "article_revisions",
-      "policy": "article_revisions_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_revisions",
-      "policy": "article_revisions_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_revisions",
-      "policy": "article_revisions_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_revisions.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_revisions",
-      "policy": "article_revisions_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_revisions.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_share_links",
-      "policy": "article_share_links_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))"
-    },
-    {
-      "table": "article_share_links",
-      "policy": "article_share_links_select",
-      "command": "r",
-      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id())))))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_share_links",
-      "policy": "article_share_links_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))",
-      "check_expr": "(app_can_write() AND (app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_share_links.article_id) AND (a.created_by = app_current_user_id()))))))"
-    },
-    {
-      "table": "article_tags",
-      "policy": "article_tags_delete",
-      "command": "d",
-      "using_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "article_tags",
-      "policy": "article_tags_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_tags",
-      "policy": "article_tags_select",
-      "command": "r",
-      "using_expr": "true",
-      "check_expr": ""
-    },
-    {
-      "table": "article_tags",
-      "policy": "article_tags_update",
-      "command": "w",
-      "using_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = article_tags.article_id) AND (a.deleted_at IS NULL))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "article_views",
-      "policy": "article_views_delete",
-      "command": "d",
-      "using_expr": "app_is_admin()",
-      "check_expr": ""
-    },
-    {
-      "table": "article_views",
-      "policy": "article_views_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "((deleted_at IS NULL) AND (user_id = app_current_user_id()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = article_views.article_id))))"
-    },
-    {
-      "table": "article_views",
-      "policy": "article_views_select",
-      "command": "r",
-      "using_expr": "((user_id = app_current_user_id()) OR app_is_admin())",
-      "check_expr": ""
-    },
-    {
-      "table": "article_views",
-      "policy": "article_views_update",
-      "command": "w",
-      "using_expr": "app_is_admin()",
-      "check_expr": "app_is_admin()"
-    },
-    {
-      "table": "articles",
-      "policy": "articles_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "articles",
-      "policy": "articles_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "articles",
-      "policy": "articles_select",
-      "command": "r",
-      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (created_by = app_current_user_id()) OR ((status = ANY (ARRAY['published'::article_status, 'outdated'::article_status])) AND (((client_id IS NULL) AND (project_id IS NULL)) OR (client_id = ANY (app_granted_client_ids())) OR (project_id IN ( SELECT p.id\n   FROM projects p\n  WHERE (p.client_id = ANY (app_granted_client_ids())))) OR (id = ANY (app_shared_article_ids())))))",
-      "check_expr": ""
-    },
-    {
-      "table": "articles",
-      "policy": "articles_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "attachments",
-      "policy": "attachments_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "attachments",
-      "policy": "attachments_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "attachments",
-      "policy": "attachments_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = attachments.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "attachments",
-      "policy": "attachments_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND ((created_by = app_current_user_id()) OR app_is_admin()) AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = attachments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "audit_log",
-      "policy": "audit_log_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "true"
-    },
-    {
-      "table": "audit_log",
-      "policy": "audit_log_select",
-      "command": "r",
-      "using_expr": "app_is_admin()",
-      "check_expr": ""
-    },
-    {
-      "table": "bookmarks",
-      "policy": "bookmarks_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "bookmarks",
-      "policy": "bookmarks_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "bookmarks",
-      "policy": "bookmarks_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = bookmarks.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "bookmarks",
-      "policy": "bookmarks_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = bookmarks.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "clients",
-      "policy": "clients_delete",
-      "command": "d",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "clients",
-      "policy": "clients_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "clients",
-      "policy": "clients_select",
-      "command": "r",
-      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (id = ANY (app_granted_client_ids())))",
-      "check_expr": ""
-    },
-    {
-      "table": "clients",
-      "policy": "clients_update",
-      "command": "w",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "comments",
-      "policy": "comments_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "comments",
-      "policy": "comments_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "comments",
-      "policy": "comments_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = comments.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "comments",
-      "policy": "comments_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = comments.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "projects",
-      "policy": "projects_delete",
-      "command": "d",
-      "using_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "projects",
-      "policy": "projects_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "projects",
-      "policy": "projects_select",
-      "command": "r",
-      "using_expr": "(app_is_admin() OR (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR (client_id = ANY (app_granted_client_ids())))",
-      "check_expr": ""
-    },
-    {
-      "table": "projects",
-      "policy": "projects_update",
-      "command": "w",
-      "using_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "((app_is_admin() OR (client_id = ANY (app_granted_client_ids()))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "search_queries",
-      "policy": "search_queries_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "((deleted_at IS NULL) AND ((created_by = app_current_user_id()) OR (created_by IS NULL)))"
-    },
-    {
-      "table": "search_queries",
-      "policy": "search_queries_select",
-      "command": "r",
-      "using_expr": "((created_by = app_current_user_id()) OR app_is_admin())",
-      "check_expr": ""
-    },
-    {
-      "table": "tag_aliases",
-      "policy": "tag_aliases_delete",
-      "command": "d",
-      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "tag_aliases",
-      "policy": "tag_aliases_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "tag_aliases",
-      "policy": "tag_aliases_select",
-      "command": "r",
-      "using_expr": "true",
-      "check_expr": ""
-    },
-    {
-      "table": "tag_aliases",
-      "policy": "tag_aliases_update",
-      "command": "w",
-      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "tag_similarity_ignores",
-      "policy": "tag_similarity_ignores_delete",
-      "command": "d",
-      "using_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
-      "check_expr": ""
-    },
-    {
-      "table": "tag_similarity_ignores",
-      "policy": "tag_similarity_ignores_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))"
-    },
-    {
-      "table": "tag_similarity_ignores",
-      "policy": "tag_similarity_ignores_select",
-      "command": "r",
-      "using_expr": "true",
-      "check_expr": ""
-    },
-    {
-      "table": "tag_similarity_ignores",
-      "policy": "tag_similarity_ignores_update",
-      "command": "w",
-      "using_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))",
-      "check_expr": "(((deleted_at IS NULL) OR (deleted_by = app_current_user_id())) AND (EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))))"
-    },
-    {
-      "table": "tags",
-      "policy": "tags_delete",
-      "command": "d",
-      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "tags",
-      "policy": "tags_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) OR ((kind = 'freeform'::tag_kind) AND (is_canonical = false))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "tags",
-      "policy": "tags_select",
-      "command": "r",
-      "using_expr": "true",
-      "check_expr": ""
-    },
-    {
-      "table": "tags",
-      "policy": "tags_update",
-      "command": "w",
-      "using_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "((EXISTS ( SELECT 1\n   FROM users u\n  WHERE ((u.id = app_current_user_id()) AND (u.role = ANY (ARRAY['admin'::text, 'editor'::text]))))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "user_client_access",
-      "policy": "user_client_access_delete",
-      "command": "d",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "user_client_access",
-      "policy": "user_client_access_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "user_client_access",
-      "policy": "user_client_access_select",
-      "command": "r",
-      "using_expr": "((user_id = app_current_user_id()) OR app_is_admin())",
-      "check_expr": ""
-    },
-    {
-      "table": "user_client_access",
-      "policy": "user_client_access_update",
-      "command": "w",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "users",
-      "policy": "users_delete",
-      "command": "d",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "users",
-      "policy": "users_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "users",
-      "policy": "users_select",
-      "command": "r",
-      "using_expr": "((id = app_current_user_id()) OR app_is_admin())",
-      "check_expr": ""
-    },
-    {
-      "table": "users",
-      "policy": "users_update",
-      "command": "w",
-      "using_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_is_admin() AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "verifications",
-      "policy": "verifications_delete",
-      "command": "d",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": ""
-    },
-    {
-      "table": "verifications",
-      "policy": "verifications_insert",
-      "command": "a",
-      "using_expr": "",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    },
-    {
-      "table": "verifications",
-      "policy": "verifications_select",
-      "command": "r",
-      "using_expr": "(EXISTS ( SELECT 1\n   FROM articles a\n  WHERE (a.id = verifications.article_id)))",
-      "check_expr": ""
-    },
-    {
-      "table": "verifications",
-      "policy": "verifications_update",
-      "command": "w",
-      "using_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))",
-      "check_expr": "(app_can_write() AND (EXISTS ( SELECT 1\n   FROM articles a\n  WHERE ((a.id = verifications.article_id) AND (a.deleted_at IS NULL)))) AND ((deleted_at IS NULL) OR (deleted_by = app_current_user_id())))"
-    }
-  ],
+  "policies": [],
   "columns": [
     {
       "table_name": "article_code_blocks",
@@ -1898,83 +1379,83 @@
   "rls": [
     {
       "table": "article_code_blocks",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "article_impressions",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "article_revisions",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "article_share_links",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "article_tags",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "article_views",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "articles",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "attachments",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "audit_log",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "bookmarks",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "clients",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "comments",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "projects",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "search_queries",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "tag_aliases",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "tag_similarity_ignores",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "tags",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "user_client_access",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "users",
-      "rls_enabled": true
+      "rls_enabled": false
     },
     {
       "table": "verifications",
-      "rls_enabled": true
+      "rls_enabled": false
     }
   ],
   "indexes": [

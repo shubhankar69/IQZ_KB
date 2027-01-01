@@ -11,10 +11,9 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * Data access for the `users` table, through the application connection.
  *
  * The auth module reads and writes the same table through the *identity*
- * connection (the one that bypasses Row Level Security) because it has
- * to resolve who somebody is before it knows who they are. That is a
- * different connection and a different privilege, and it is deliberately
- * not this repository.
+ * connection because it has to resolve who somebody is before it knows
+ * who they are. That is a different connection and a different privilege,
+ * and it is deliberately not this repository.
  */
 @Injectable()
 export class UserRepository {

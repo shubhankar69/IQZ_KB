@@ -86,9 +86,9 @@ export function withUtcTimeZone(connectionString: string): string {
  * The two Prisma clients.
  *
  * There are two because there are two roles. The application role owns
- * nothing and every Row Level Security policy applies to it. The identity
- * role carries BYPASSRLS and is granted on the three tables the auth path
- * needs before it knows who the user is. One client cannot be both, so
+ * nothing and is granted on the tables it needs and nothing else. The
+ * identity role is granted on the three tables the auth path needs
+ * before it knows who the user is. One client cannot be both, so
  * there are two, and the second one is a separate token
  * (`IDENTITY_DB`) that only the auth path injects.
  *

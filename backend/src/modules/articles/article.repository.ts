@@ -24,15 +24,15 @@ const DEFAULT_PAGE_SIZE = 50;
 /**
  * Data access for the `articles` table.
  *
- * Every read goes through `withUser`, so Row Level Security is applied,
- * and every read also carries the read rules of the application itself:
+ * Every read carries the read rules of the application:
  * `db/visibility.ts` says which articles this reader may see, and a
  * query that leaves the rule out cannot leak another client's article.
  *
- * The rule and the policies are the same rule, and they are both applied.
- * The policies are the backstop for a query that forgets; the rule is
- * what makes the answer the same whether the application connects as a
- * role the policies apply to or as one they do not.
+ * The database used to hold the same rule as a Row Level Security
+ * policy, and the two were applied together. The policies are gone now
+ * (migration 002), so the rule is in the query and nowhere else, and it
+ * is in the query on purpose: the answer is the same whichever role the
+ * application connects as.
  *
  * The repository knows about rows. It does not know about summaries,
  * masking, slugs or permissions: those belong to the services above it.
@@ -313,7 +313,7 @@ export class ArticleRepository {
    * Whether a slug is taken.
    *
    * Through `app_slug_is_taken`, which sees every live article, including
-   * the drafts, which the read policy hides from an ordinary reader. A
+   * the drafts, which the read rules hide from an ordinary reader. A
    * slug that is proposed in good faith and refused by the database is a
    * 500 for the author.
    */
@@ -431,8 +431,8 @@ export class ArticleRepository {
    * The display names of the given authors, keyed by author id.
    *
    * Through `app_display_names` rather than a direct read of `users`: the
-   * `users` policies admit only the reader's own row, so a plain read
-   * would return no name at all for an article written by anybody else.
+   * helper exposes the display name and nothing else, so a plain read
+   * cannot widen by accident to the email address or the role.
    */
   async findAuthorNames(
     user: AuthenticatedUser,

@@ -48,7 +48,7 @@ export class AuthService {
     /**
      * The privileged identity connection. Resolving a principal means
      * reading and provisioning the user row before we know who the user is,
-     * which the RLS policies on `users` deliberately prevent.
+     * and the user row belongs to the identity path alone.
      */
     private readonly identity: IdentityRepository,
     private readonly verifier: JwtVerifierService,
@@ -144,7 +144,7 @@ export class AuthService {
      * A deleted user does not sign in.
      *
      * The row is read before the check on purpose: the identity role
-     * bypasses Row Level Security, so a deleted row is still here, and
+     * reads the user row as it is, so a deleted row is still here, and
      * filtering it out of the read would make the service try to
      * *provision* a second user with the same subject, which the
      * unique constraint on `keycloak_sub` would refuse, as a 500 rather

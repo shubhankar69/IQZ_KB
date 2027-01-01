@@ -113,7 +113,7 @@ export class ArticleRevisionRepository {
        *
        * Written as a count rather than as a row: nothing here needs the
        * row it has just written, and a write that reads the row back is a
-       * write that has to satisfy the read policy as well.
+       * write that has to satisfy the read rules as well.
        */
       await tx.article_revisions.createMany({
         data: [

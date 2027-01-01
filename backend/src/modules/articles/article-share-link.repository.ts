@@ -11,7 +11,7 @@ import type { AuthenticatedUser } from '../../common/authenticated-user';
  * Data access for the `article_share_links` table.
  *
  * A row is a link that lets whoever holds its token open one article
- * (migration 032). The policies decide who may see and write the rows:
+ * (migration 032). The service decides who may see and write the rows:
  * the author of the article and the curators. The repository knows about
  * rows; who may share what, and what a link is for, belongs to the
  * service.

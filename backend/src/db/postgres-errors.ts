@@ -13,8 +13,8 @@ import { Prisma } from '@prisma/client';
  *     rule rather than a fault, arrives as `P2002` for a duplicate. The
  *     SQLSTATE is not in it, because Prisma has already translated it.
  *   * A statement the database refused with a rule Prisma does not model,
- *     which is what a Row Level Security policy is, arrives as `P2039`
- *     with the SQLSTATE in `meta.driverAdapterError.cause.code`.
+ *     which is what a privilege or a policy on the row is, arrives as
+ *     `P2039` with the SQLSTATE in `meta.driverAdapterError.cause.code`.
  *   * A statement sent as raw SQL arrives as `P2010`, and the SQLSTATE is
  *     in the same place.
  *
@@ -92,9 +92,11 @@ export function isUniqueViolation(error: unknown): boolean {
 /**
  * Whether the database refused the row because the caller may not write it.
  *
- * 42501 is `insufficient_privilege`. It arrives when a Row Level Security
- * policy refuses the write, which is the backstop doing its job: the
- * caller asked for something the policies say they may not do.
+ * 42501 is `insufficient_privilege`. It arrives when the database
+ * refuses the write for a privilege reason: the grant does not allow
+ * it, or a rule on the row says the caller may not write it. Either
+ * way the caller asked for something the database says they may not
+ * do.
  *
  * It is an authorization decision and not a fault in the server, so it is
  * answered with a 403 rather than a 500. Left as a 500 it told the caller

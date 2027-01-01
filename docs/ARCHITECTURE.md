@@ -42,7 +42,7 @@ IQZ KB is an internal developer knowledge base for IQZ. Developers working acros
 | Database | PostgreSQL 16 (Cloud SQL in GCP, local Docker in dev) |
 | Search | PostgreSQL full-text (`tsvector`) + `pg_trgm` + error fingerprint, all in the primary DB |
 | Auth | Keycloak (cloud) as OIDC provider; the SPA holds a bearer token and the API is an OAuth2 resource server. Roles are **client** roles on `iqz-kb-web` |
-| Authorization | Shared database + RBAC, enforced in the service layer, in the application's own read rules **and** in Postgres Row Level Security |
+| Authorization | Shared database + RBAC, enforced in the service layer and in the application's own read rules |
 | Object storage | Google Cloud Storage, V4 signed URLs |
 | Secrets | Secret Manager; Cloud KMS where a managed key is needed |
 | Compute | Cloud Run (web + api + keycloak) |
@@ -111,12 +111,11 @@ Migration `031_reads_are_scoped_to_the_grants` brought the read policies back to
 
 1. **Service layer.** The services decide who may do what: an author may revise their own article, a curator may revise anyone's, and deleting is narrower still. The rules live in the shared package so the button in the UI and the check in the API cannot disagree.
 2. **The read rules in the application.** They are in `backend/src/db/visibility.ts`, and every query that reads a client, a project or an article carries them: the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and anything at all for an editor or an admin. A missing `WHERE` clause in application code cannot leak another client's article or a draft the caller was never meant to see, and neither can a connection that bypasses the database's policies. The one read that is not about a client grant follows the same shape and lives with the repository that makes it: the unmet-demand dashboard shows an administrator every failing search and everybody else only their own, and a raw query is usually a stack trace.
-3. **Postgres RLS**: the policies are the second backstop, and they say the same thing. `articles_select` admits the published and outdated articles of the clients the caller is granted, the ones that belong to no client, the caller's own articles, and an editor or admin anything. They are the rules for a query that forgets the application's own.
-4. **Rate limits.** Every route is limited per user, so the rate at which the server is worked is not the caller's to choose. The numbers come from the environment (`RATE_LIMIT_*`) and the application holds none of its own, so a deployment states the rates it runs at and does not start if it states none. The counters are in memory, so the limit holds per process; a shared store is the answer if it ever has to hold across processes.
+3. **Rate limits.** Every route is limited per user, so the rate at which the server is worked is not the caller's to choose. The numbers come from the environment (`RATE_LIMIT_*`) and the application holds none of its own, so a deployment states the rates it runs at and does not start if it states none. The counters are in memory, so the limit holds per process; a shared store is the answer if it ever has to hold across processes.
 
-The first three are required of each other. The service layer is for correctness of business rules; the read rules and the policies are the backstop against a future bug. The fourth is for availability: it bounds the work one caller can ask for, and nothing else does.
+The first two are required of each other. The service layer is for correctness of business rules; the read rules are the backstop against a future bug. The third is for availability: it bounds the work one caller can ask for, and nothing else does.
 
-**Why the rules are in the application as well as in the policies.** A connection that bypasses Row Level Security turns every policy off at once: a superuser, or a role with `BYPASSRLS`. A deployment that connects that way would have no read rules at all, and the drafts of one developer would be readable by another. Writing the rules in the application means the answer is the same whichever role the application connects as; the policies stay as the second line of defence for a query that forgets the first. `npm run verify:roles` checks this end to end for all four roles, and `backend/src/db/visibility.integration.spec.ts` checks it against a real database on a superuser connection, where the policies do not apply.
+**There is no third layer in the database.** Row Level Security used to hold the same read rules as policies, and migration `2_remove_row_level_security` dropped them: they were a second copy of rules the application already enforces, and a second copy is a copy that can drift. A connection that bypasses the policies used to turn every one of them off at once, so the rules are in the application, where they hold whichever role the application connects as. `npm run verify:roles` checks this end to end for all four roles, and `backend/src/db/visibility.integration.spec.ts` checks it against a real database on a superuser connection, where the policies do not apply and where nothing else filters either.
 
 **What a row knows about itself.** Every table carries the same six audit columns: when it was written and by whom, when it was last changed and by whom, when it was deleted and by whom. A deleted row is kept rather than removed, and every read asks for the rows that are still there. See §4 for why the hiding is in the application and not in the policies.
 
@@ -124,8 +123,8 @@ The first three are required of each other. The service layer is for correctness
 
 ## 4. Domain model
 
-> The full column-by-column reference (tables, constraints, indexes, RLS
-> policies and roles) is in [SCHEMA.md](SCHEMA.md).
+> The full column-by-column reference (tables, constraints, indexes
+> and roles) is in [SCHEMA.md](SCHEMA.md).
 
 ### Entity relationship
 
@@ -235,8 +234,8 @@ The actor columns the tables already had (`articles.author_id`, `comments.user_i
 
 Two things about that are worth writing down, because both were found the hard way:
 
-- **The hiding is in the application, not in the Row Level Security policies.** Postgres requires the new row of an `UPDATE` to satisfy the read policies, so a row cannot be updated into a state the read policy hides. The soft delete was rejected by the database with *"new row violates row-level security policy"*. Every read therefore filters, and the policies say who may see a row and who may write one.
-- **The write policies are split by command** (`INSERT`, `UPDATE`, `DELETE`) rather than one `FOR ALL`. A `FOR ALL` policy applies to `SELECT` as well, and Postgres treats the policies that apply to a command as alternatives, so a `FOR ALL` write policy silently granted read access too: a developer could read another developer's draft, and the deleter of a row could read the row they had deleted.
+- **The hiding is in the application, and it was there before the policies were.** Postgres requires the new row of an `UPDATE` to satisfy the read policies, so a row cannot be updated into a state the read policy hides. The soft delete was rejected by the database with *"new row violates row-level security policy"*. Every read therefore filters, and the policies used to say who may see a row and who may write one. The policies are gone now (migration `2_remove_row_level_security`); the reads still filter, and they filter on the rules in [`backend/src/db/visibility.ts`](../backend/src/db/visibility.ts) and on the `deleted_at` predicates.
+- **The write policies were split by command** (`INSERT`, `UPDATE`, `DELETE`) rather than one `FOR ALL`. A `FOR ALL` policy applies to `SELECT` as well, and Postgres treats the policies that apply to a command as alternatives, so a `FOR ALL` write policy silently granted read access too: a developer could read another developer's draft, and the deleter of a row could read the row they had deleted. The rule that survived is the one the application holds: the routes that change something carry the role guard, and the services carry the ownership check.
 
 A deletion can be undone by the hand that made it and by nobody else: a live row may be written by anybody who may write the table, and a deleted row only by the person who deleted it.
 
@@ -498,7 +497,7 @@ WHERE a.status = 'published'
     OR a.error_fingerprint = p.fingerprint
     OR similarity(a.error_signature, p.fragment) > 0.3
     OR a.title % p.fragment)
-  -- RLS applies automatically; scope/classification filters layered here
+  -- The read rules are applied here; scope/classification filters layered on
 ORDER BY score DESC
 LIMIT 20 OFFSET $4;
 ```
@@ -868,23 +867,27 @@ revokes access without a re-login.
 
 **Database roles.** Three Postgres roles, and the separation is load-bearing:
 
-| Role | Used for | RLS |
+| Role | Used for | Grants |
 |---|---|---|
-| `iqz_admin` | Migrations. Owns the schema. | Bypassed (superuser) |
-| `iqz_app` | The application at runtime. Owns nothing. | **Applies** |
-| `iqz_identity` | The identity connection only. | Bypassed, but granted on the three identity tables only |
+| `iqz_admin` | Migrations. Owns the schema. | Everything (superuser) |
+| `iqz_app` | The application at runtime. Owns nothing. | Read and write on the tables, nothing else |
+| `iqz_identity` | The identity connection only. | Read and write on the three identity tables only |
 
 `iqz_identity` exists because resolving a principal means reading and
-provisioning the user row *before* the application knows who the user is, which
-the RLS policies on `users` deliberately block. It is not a member of `iqz_app`,
+provisioning the user row *before* the application knows who the user is, and
+the user row belongs to the identity path alone. It is not a member of `iqz_app`,
 so the application role cannot escalate to it.
 
+There is no Row Level Security (migration `2_remove_row_level_security`). The
+read rules are in the application, so the grant is all the database says about
+what a connection may do, and it says the application may read and write the
+tables.
+
 The application role is the right one, and it is not the only thing that
-holds. The read rules are in the application as well
-(`backend/src/db/visibility.ts`), so a deployment that connects as a role
-which bypasses the policies still enforces them. The policies are the
-backstop for a query that forgets; the rules are what the answer does not
-depend on.
+holds. The read rules are in the application
+(`backend/src/db/visibility.ts`), so a deployment that connects as a
+different role still enforces them: the grant says what the connection may
+do, and the rules say what it may see.
 
 ---
 
@@ -907,7 +910,7 @@ iqz-kb/
 │  │     │  ├─ analytics/     unmet demand, coverage
 │  │     │  ├─ browse/        the client → project → articles tree
 │  │     │  └─ admin/         users, access grants, audit log
-│  │     ├─ db/               Prisma setup, RLS helpers
+│  │     ├─ db/               Prisma setup, the read rules
 │  │     └─ common/           guards, decorators, filters, errors
 │  └─ web/                    React + Vite
 │     └─ src/
@@ -1127,7 +1130,7 @@ states, and they are the two operations.
 | Phase | Deliverable | Gate |
 |---|---|---|
 | **0** | Monorepo, local docker-compose (Postgres + Keycloak + MinIO), CI, migrations, Terraform skeleton, this document | App runs locally; Keycloak login works end to end |
-| **1** | Clients/projects/tags CRUD, article CRUD + markdown editor, classification model and rules, RBAC + Postgres RLS | Can write, classify, publish, and read articles under access control |
+| **1** | Clients/projects/tags CRUD, article CRUD + markdown editor, classification model and rules, RBAC + the read rules | Can write, classify, publish, and read articles under access control |
 | **2** | **Search core**: query classification, fingerprinting, tsvector + trigram retrieval, ranking, faceted filters, search UX, duplicate detection | **The product works** |
 | **3** | Structured code blocks, attachments (signed upload, extraction, secret scan), verifications, comments, bookmarks, unmet-demand dashboard, admin tag merge | The flywheel |
 | **4** | Browse trees, admin console, revisions + audit log, retention and client-offboarding purge, GCP production deploy | Ship |
@@ -1438,12 +1441,12 @@ Rules that are not absolute, and the reason for each:
 
 | Exception | Why |
 |---|---|
-| The taxonomy's reads do not open a user transaction | The Row Level Security policies on `tags` and `article_tags` are `USING (true)`: the taxonomy is a filter dimension, not a secret. Opening a transaction to set an identity the policy ignores would cost a round trip per read. Its *writes* do open one, because the write policy checks the caller's role. |
+| The taxonomy's reads do not open a user transaction | The taxonomy is a filter dimension, not a secret: every reader may read every tag and every tag link. The read rules do not narrow them, so opening a transaction to set an identity that nothing reads would cost a round trip per read. Its *writes* do open one, because the write checks the caller's role. |
 | The search's SQL lives in `search-query.ts`, not in a repository | A search is one `WITH` clause that four queries select from: the results and the three facet counts. It has to be the same set of rows in all four, or the facet counts describe a different search than the results. It cannot be expressed as a row-by-row fetch. |
 | The view counter is moved by a trigger, not by the application | A reader who may read an article is not necessarily allowed to write to one (a viewer may read and may not change) and the count is not a change to the article. The trigger runs as the owner of the schema, so the count moves for every reader and the audit columns stay untouched: reading an article does not change it. |
 | The view is counted after the answer, not before it | A reader came to read an article, not to wait for a counter. The endpoint answers "noted", and the counting happens afterwards, in the background, with the failure caught and logged rather than left to escape. |
-| The auth module reads through the identity connection | Resolving a principal means reading and provisioning the user row *before* the application knows who the user is, and the `users` policies block exactly that. The `iqz_identity` role carries `BYPASSRLS` and is granted on the three identity tables and nothing else. Its queries live in `IdentityRepository`, so the rule that SQL is written in a repository holds here too. |
-| `withUser` is the single choke point for application queries | It is stated in `db/database.ts` and it holds, with the exceptions above. The reason it matters: a query that bypasses it runs without the caller's identity, and so without the policies, and that is exactly the failure the whole access model is built to prevent. The read rules do not depend on it: they are in the query itself. |
+| The auth module reads through the identity connection | Resolving a principal means reading and provisioning the user row *before* the application knows who the user is, and the user row belongs to the identity path alone. The `iqz_identity` role is granted on the three identity tables and nothing else. Its queries live in `IdentityRepository`, so the rule that SQL is written in a repository holds here too. |
+| `withUser` is the single choke point for application queries | It is stated in `db/database.ts` and it holds, with the exceptions above. The reason it matters: a query that bypasses it runs without the caller's identity, and so without the share link and without the caller's stamp on the rows it writes. The read rules do not depend on it: they are in the query itself. |
 | The excerpt is sent as segments rather than as marked-up text | `ts_headline` marks the matched words with a pair of delimiters, and the delimiters had to change. `<mark>` is text an author can write, so a symptom containing one makes the boundary ambiguous, and the client that parses an ambiguous boundary is the client that can be handed a script. The delimiters are private-use characters, stripped out of the source text before the search runs, and the API returns the pieces with a flag rather than a string with tags in it. |
 
 ### 15.5 Keeping it honest
@@ -1521,7 +1524,7 @@ matter.
 | # | Decision | Alternatives considered | Rationale |
 |---|---|---|---|
 | 1 | NestJS + React | Spring Boot, FastAPI, .NET | TypeScript end-to-end; matches a likely JS-fluent team; fast iteration |
-| 2 | Shared DB + RBAC | Per-client isolation, hybrid | Cross-client reuse is the KB's compounding value; the client is attribution rather than audience, enforced with RLS rather than schema sprawl |
+| 2 | Shared DB + RBAC | Per-client isolation, hybrid | Cross-client reuse is the KB's compounding value; the client is attribution rather than audience, enforced with the read rules rather than schema sprawl |
 | 3 | Postgres full-text + trigram | Elasticsearch, vector search | No extra infrastructure at this scale; zero index lag suits direct publish; a search tier can be added later behind the same interface |
 | 4 | No AI in v1 | Semantic search, AI drafting | Not needed for the core loop; fastest to usable; easiest position under client AI clauses |
 | 5 | Keycloak | Local accounts, Entra/Google direct | Keycloak owns roles and client-group mapping while staying vendor-neutral; Google federates in for identity + MFA |

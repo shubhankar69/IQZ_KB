@@ -7,19 +7,21 @@ import type { AuthenticatedUser } from '../common/authenticated-user';
  * The read rules, in the application.
  *
  * The rules used to live only in the database, as Row Level Security
- * policies on `clients`, `projects` and `articles`. That works, and it
- * works well, as long as the application connects as a role that the
- * policies apply to. A connection that bypasses them - a superuser, or a
- * role with `BYPASSRLS` - turns every one of those policies off at once,
- * and the read rules stop being enforced anywhere: a signed-in developer
- * sees other people's drafts and other clients' articles.
+ * policies on `clients`, `projects` and `articles`. A connection that
+ * bypasses them - a superuser, or a role with `BYPASSRLS` - turned every
+ * one of those policies off at once, and the read rules stopped being
+ * enforced anywhere: a signed-in developer saw other people's drafts and
+ * other clients' articles.
  *
- * So the rules are written down here, in the application, and every query
+ * So the rules were written down here, in the application, and every query
  * that reads a client, a project or an article carries them. The policies
- * stay as a second line of defence for a query that forgets, but nothing
- * depends on them any more.
+ * have gone since as well (migration 002): they were a second copy of
+ * rules that are already enforced, and a second copy is a copy that can
+ * drift. The rule is in the query and nowhere else, and it is in the
+ * query on purpose: the answer is the same whichever role the
+ * application connects as.
  *
- * The rules are the ones the policies already said:
+ * The rules are the ones the policies said:
  *
  * | Who | Can read |
  * |---|---|

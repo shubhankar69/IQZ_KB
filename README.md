@@ -104,14 +104,16 @@ DB_ADMIN_URL=postgres://myadmin:secret@db.internal:5432/postgres npm run db:crea
 ```
 
 > **Do not point the application at the `postgres` role.** It is a superuser,
-> and a superuser bypasses Row Level Security. The policies that keep a draft
-> out of another developer's view would never fire. The application uses a
-> separate non-superuser role instead.
+> and a superuser would be able to read and write every row of every table,
+> whatever the application asks for. The application uses a separate
+> non-superuser role instead, one that owns nothing and is granted on the
+> tables and nothing else.
 >
-> The read rules are in the application as well as in the policies
-> ([`backend/src/db/visibility.ts`](backend/src/db/visibility.ts)), so they
-> hold on either connection. The policies are the second line of defence for
-> a query that forgets, not the only line.
+> The read rules are in the application
+> ([`backend/src/db/visibility.ts`](backend/src/db/visibility.ts)), and the
+> database no longer holds a second copy of them: there is no Row Level
+> Security left (migration `2_remove_row_level_security`). The application is
+> the only thing that decides who may read and write what.
 
 **C: Windows, with PostgreSQL and Node.js already installed.** No Docker, and
 the two services that are not PostgreSQL run as ordinary programs: Keycloak
@@ -167,9 +169,13 @@ The baseline migration, `backend/prisma/migrations/0_init/migration.sql`,
 is what the 32 knex migrations that came before it produce, written out.
 It carries the 74 Row Level Security policies, the 16 functions and the 3
 triggers by hand, because Prisma describes tables and not the rules about
-who may read them. `npm run check:schema` compares the live schema
-against a committed snapshot, so a change to a policy that is not applied
-to the database is caught.
+who may read them. The policies were removed by the migration after it,
+`2_remove_row_level_security`: the rules live in the application now, and a
+second copy in the database is a copy that can drift. The functions and the
+triggers stay, because the application calls them.
+`npm run check:schema` compares the live schema against a committed
+snapshot, so a change to a migration that is not applied to the database is
+caught.
 
 ### Run the app
 
@@ -360,7 +366,7 @@ against a production realm.
 ```bash
 # In backend/:
 npm test                # unit tests: fingerprinting, query classification, code blocks, secret scanning
-npm run verify:search   # search + RLS against the seeded data
+npm run verify:search   # search and the read rules, against the seeded data
 npm run verify:roles    # the read rules for all four roles, through the API
 npm run verify:auth     # end-to-end: sign in for real, then exercise the API with a bearer token
 npm run verify:views    # a view is a reader arriving: fetches and button presses do not count
@@ -554,20 +560,22 @@ it, nobody else does.
 
 Two layers enforce that, both required:
 
-1. **Service layer.** The services decide who may do what: an author may
+1. **The read rules.** They are written out in the application, in
+   [`backend/src/db/visibility.ts`](backend/src/db/visibility.ts), and every
+   query that reads a client, a project or an article carries them. A
+   missing `WHERE` clause cannot leak a draft the caller was never meant to
+   see, because the clause is not what decides.
+2. **Service layer.** The services decide who may do what: an author may
    revise their own article, a curator may revise anyone's, and deleting is
    narrower still.
-2. **Row Level Security.** Policies on the database mean a missing `WHERE`
-   clause cannot leak a draft the caller was never meant to see.
 
-The read rules are written out in the application as well, in
-[`backend/src/db/visibility.ts`](backend/src/db/visibility.ts), and every
-query that reads a client, a project or an article carries them. That is
-what makes the answer the same whichever role the application connects as:
-a connection that bypasses the policies (a superuser, or a role with
-`BYPASSRLS`) turns all of them off at once, and the rules are still in
-place. The policies remain as the second line of defence for a query that
-forgets.
+There is no third layer. The database used to hold the same read rules as
+Row Level Security policies, and those policies are gone (migration
+`2_remove_row_level_security`): they were a second copy of rules that are
+already enforced, and a second copy is a copy that can drift. The
+application is now the only thing that decides who may read and write
+what, and the answer is the same whichever role the application connects
+as.
 
 `npm run verify:roles` checks this end to end: it signs in as an
 administrator, an editor, a developer and a viewer, and checks that a
@@ -578,15 +586,15 @@ does not say which connection is in use, because the answer has to be the
 same either way.
 
 The application connects as `iqz_app`, which owns nothing and is not a
-superuser. Migrations run as `iqz_admin`. If the application connected as the
-table owner, RLS would be silently bypassed and the drafts would depend
-entirely on application code.
+superuser. Migrations run as `iqz_admin`. The grant is what a connection may
+do now: `iqz_app` may read and write the tables and nothing else, and it
+cannot alter the schema.
 
-A third role, `iqz_identity`, carries `BYPASSRLS` but is granted on only the
-three identity tables. Resolving a principal means reading and provisioning
-the user row *before* the application knows who the user is, which the RLS
-policies on `users` deliberately block. `iqz_identity` is not a member of
-`iqz_app`, so the application role cannot escalate to it.
+A third role, `iqz_identity`, is granted on only the three identity tables.
+Resolving a principal means reading and provisioning the user row *before*
+the application knows who the user is, and the user row belongs to the
+identity path alone. `iqz_identity` is not a member of `iqz_app`, so the
+application role cannot escalate to it.
 
 ### Audit columns
 
@@ -693,7 +701,7 @@ iqz-kb/
 │  ├─ src/
 │  │  ├─ common/               guards, decorators, fingerprinting, types
 │  │  ├─ config/               validated environment configuration
-│  │  ├─ db/                   Prisma setup, RLS, audit log
+│  │  ├─ db/                   Prisma setup, the read rules, audit log
 │  │  ├─ shared/               types, permissions, search constants, labels
 │  │  └─ modules/              auth, clients, articles, search, tags,
 │  │                           code-blocks, attachments, feedback, analytics

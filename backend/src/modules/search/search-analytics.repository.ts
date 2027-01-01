@@ -23,11 +23,11 @@ export class SearchAnalyticsRepository {
   /**
    * Record a search and the articles it showed.
    *
-   * The writes happen as the searching user. The impressions insert needs
-   * `ON CONFLICT DO NOTHING`, and Postgres applies Row Level Security to
-   * the conflict scan: run outside a user context the scan cannot see the
-   * articles, and Postgres raises "new row violates row-level security
-   * policy" instead of doing nothing.
+   * The writes happen as the searching user, so the search row and the
+   * impressions that go with it belong to the caller. The impressions
+   * insert needs `ON CONFLICT DO NOTHING`, and the conflict scan is
+   * against the impressions of this search, so it is written inside the
+   * transaction that made the search.
    */
   async recordSearch(
     user: AuthenticatedUser,
@@ -44,19 +44,15 @@ export class SearchAnalyticsRepository {
       /**
        * The search row, and the id of it.
        *
-       * The write used to ask for the id back and carry on without it
-       * when the answer was empty, because an `INSERT ... RETURNING` is
-       * filtered by the table's read policy and the policy on
-       * `search_queries` admits a row whose `created_by` is the reader.
-       * The stamp below sets `created_by` to the reader, so the answer
-       * is never empty and the guard was already dead.
+       * The write asks for the id back, and the answer is never empty:
+       * the stamp below sets `created_by` to the reader, so the row is
+       * the reader's own.
        *
        * Prisma's answer to an empty `RETURNING` is an error rather than
        * an empty array, so a guard written as `if (!queryId)` would not
-       * compile against it. If the policy were ever to refuse the row
-       * this had just written, the transaction would be rolled back
-       * rather than the impressions being skipped, and the search would
-       * not be recorded at all.
+       * compile against it. If the row were ever to come back empty, the
+       * transaction would be rolled back rather than the impressions
+       * being skipped, and the search would not be recorded at all.
        */
       const inserted = await tx.search_queries.create({
         data: {

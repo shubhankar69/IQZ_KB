@@ -11,11 +11,10 @@ import { IDENTITY_DB } from '../../db/tokens';
  *
  * This is the one repository that does not go through the application
  * role. Resolving a principal means reading and provisioning the user row
- * *before* the application knows who the user is, and the Row Level
- * Security policies on `users` deliberately block exactly that. The
- * `iqz_identity` role carries `BYPASSRLS` and is granted on the three
- * identity tables and nothing else, so it can read the user row and
- * nothing more.
+ * *before* the application knows who the user is, and the user row
+ * belongs to the identity path alone. The `iqz_identity` role is granted
+ * on the three identity tables and nothing else, so it can read the user
+ * row and nothing more.
  *
  * The rule is the same as everywhere else: the rows are read and written
  * here, and the policy (who may sign in, what their grants are) lives
@@ -53,10 +52,9 @@ export class IdentityRepository {
      * `updateMany` and not `update`.
      *
      * Prisma compiles `update` to `UPDATE ... RETURNING <every column>`,
-     * and Postgres applies the table's SELECT policy to what a RETURNING
-     * gives back. A row the caller may not read therefore returns
-     * nothing, which Prisma turns into a P2025, which is not an
-     * `HttpException` and so is answered with a 500.
+     * and the row that comes back is a row the caller was not promised:
+     * the identity path writes the user row before the application knows
+     * who the user is, and the row holds the email address and the role.
      *
      * `updateMany` is the statement without the RETURNING. It affects the
      * rows it matches and reports how many, and it does not fail when

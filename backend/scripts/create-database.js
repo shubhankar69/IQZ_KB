@@ -62,23 +62,23 @@ async function buildStatement(client, template, ...values) {
 /**
  * Create a role if it is not already there.
  *
- * The application role owns nothing and is not a superuser, so every Row
- * Level Security policy applies to it. The identity role carries
- * BYPASSRLS because resolving a principal means reading and provisioning
- * the user row before the app knows who the user is. It is granted on the
- * identity tables only, and is not a member of the application role, so
- * the app cannot escalate to it.
+ * The application role owns nothing and is not a superuser, and it is
+ * granted on the tables and nothing else. The identity role is granted on
+ * the identity tables only, because resolving a principal means reading
+ * and provisioning the user row before the app knows who the user is. It
+ * is not a member of the application role, so the app cannot escalate to
+ * it.
+ *
+ * Neither role carries `BYPASSRLS`. There is no Row Level Security to
+ * bypass (migration 002), and the attribute would be a footgun: the
+ * next table somebody switches it on would be switched off for that role
+ * without anybody asking.
  */
-async function ensureRole(client, name, password, bypassRls) {
+async function ensureRole(client, name, password) {
   const exists = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [name]);
   if (exists.rowCount > 0) return false;
 
-  const statement = await buildStatement(
-    client,
-    `CREATE ROLE %I LOGIN PASSWORD %L${bypassRls ? ' BYPASSRLS' : ''}`,
-    name,
-    password,
-  );
+  const statement = await buildStatement(client, `CREATE ROLE %I LOGIN PASSWORD %L`, name, password);
 
   await client.query(statement);
 
@@ -92,8 +92,8 @@ async function main() {
     console.log('Connected as a superuser.');
 
     // ---- Roles ---------------------------------------------------------
-    const appCreated = await ensureRole(client, APP_ROLE, APP_ROLE_PASSWORD, false);
-    const identityCreated = await ensureRole(client, IDENTITY_ROLE, IDENTITY_ROLE_PASSWORD, true);
+    const appCreated = await ensureRole(client, APP_ROLE, APP_ROLE_PASSWORD);
+    const identityCreated = await ensureRole(client, IDENTITY_ROLE, IDENTITY_ROLE_PASSWORD);
 
     console.log(
       `Roles ready: ${APP_ROLE}${appCreated ? ' (created)' : ''}, ` +

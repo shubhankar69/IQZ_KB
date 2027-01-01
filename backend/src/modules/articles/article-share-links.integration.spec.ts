@@ -5,19 +5,26 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { loadEnvFile } from '../../config/env';
 import { withUtcTimeZone } from '../../db/prisma';
-import { withUser } from '../../db/database';
 import { hashShareToken, newShareToken, runWithShareToken } from '../../common/share-token';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import { ArticleShareLinkRepository } from './article-share-link.repository';
+import { ArticleRepository } from './article.repository';
 
 /**
  * The share links against a real database.
  *
- * A link's whole job is to admit one article to a reader the policies
- * would otherwise refuse, so what is under test is the policy: that the
- * reader cannot open the article without the token, can open it with the
- * token, can open nothing else with it, and cannot open it once the link
- * is revoked.
+ * A link's whole job is to admit one article to a reader the rules would
+ * otherwise refuse, so what is under test is the rule: that the reader
+ * cannot open the article without the token, can open it with the token,
+ * can open nothing else with it, and cannot open it once the link is
+ * revoked.
+ *
+ * The rule is in the application now. It used to be in the Row Level
+ * Security policy as well, and the read this suite makes is the read the
+ * application makes: the repository, with the reader's rules and the
+ * token's hash on the connection. A read that left the rules out would
+ * answer differently on a connection that bypasses the policies, and
+ * that is the whole reason the rules are in the application.
  *
  * The article and the reader are made by this suite rather than looked
  * for, because a link only means anything against an article a reader
@@ -68,6 +75,7 @@ describe.skipIf(!hasDatabase)('the share links against a database', () => {
   let pool: Pool;
   let admin: Client;
   let links: ArticleShareLinkRepository;
+  let articles: ArticleRepository;
 
   /** A published secret article that belongs to a client. */
   let article: { id: string; slug: string; client_id: string; created_by: string };
@@ -94,12 +102,13 @@ describe.skipIf(!hasDatabase)('the share links against a database', () => {
     /**
      * The application client, over the application role.
      *
-     * The policies are what is under test, so the connection that runs
-     * them has to be the one they apply to.
+     * The role is the one the application connects as, so the suite
+     * checks the rules on the connection they run on in production.
      */
     pool = new Pool({ connectionString: withUtcTimeZone(appUrl!) });
     db = new PrismaClient({ adapter: new PrismaPg(pool) });
     links = new ArticleShareLinkRepository(db);
+    articles = new ArticleRepository(db);
 
     admin = new Client({ connectionString: migrationUrl });
     await admin.connect();
@@ -253,19 +262,18 @@ describe.skipIf(!hasDatabase)('the share links against a database', () => {
   /**
    * What the outsider can read by slug, with or without a token.
    *
-   * The read runs inside the transaction that sets the reader's identity
-   * and the token's hash, so the policy sees both of them. A query
-   * outside that transaction would see neither.
+   * The read is the one the application makes: the repository, with the
+   * reader's rules and the token's hash on the connection. The token
+   * travels in the request and never in the query, so it is the hash
+   * that is looked up, and the read is the same one whether the token
+   * came or not.
    */
   async function readBySlug(slug: string, token?: string) {
-    return runWithShareToken(token, () =>
-      withUser(db, outsider, (tx) =>
-        tx.articles.findMany({
-          where: { slug, deleted_at: null },
-          select: { id: true, slug: true },
-        }),
-      ),
-    );
+    return runWithShareToken(token, async () => {
+      const row = await articles.findBySlug(asUser(outsider), slug);
+
+      return row ? [row] : [];
+    });
   }
 
   /** A link for an article, made by its author. */
@@ -337,10 +345,10 @@ describe.skipIf(!hasDatabase)('the share links against a database', () => {
   it('keeps a draft out of reach of a link, whatever the row says', async () => {
     expect(draft).toBeTruthy();
 
-    // The policy asks for a published or outdated article as well as the
+    // The rule asks for a published or outdated article as well as the
     // link, so a row pointing at a draft opens nothing. The row is made
     // as the superuser, which is the only way to get one past the
-    // service, to prove the policy rather than the service.
+    // service, to prove the rule rather than the service.
     const token = newShareToken();
     const inserted = await admin.query(
       `insert into article_share_links (article_id, token_hash, created_by)

@@ -42,9 +42,10 @@ export class AuditLogRepository {
   /**
    * A page of the log, newest first.
    *
-   * The read is subject to the policy on `audit_log`, which admits
-   * administrators only, so a reader who is not one is given an empty
-   * page rather than the log.
+   * The log is for administrators only, so a reader who is not one is
+   * given an empty page rather than the log. The rule is in the query
+   * rather than in the route guard, because the route guard is one
+   * caller and the rule is about the table.
    */
   async list(
     user: AuthenticatedUser,
@@ -63,6 +64,8 @@ export class AuditLogRepository {
       actor_name: string | null;
     }>
   > {
+    if (user.role !== 'admin') return [];
+
     return withUser(this.db, user.id, async (tx) => {
       const rows = await tx.audit_log.findMany({
         where: this.filterOn(filters),
@@ -102,8 +105,13 @@ export class AuditLogRepository {
 
   /**
    * How many rows the filter matches.
+   *
+   * Zero for a reader who is not an administrator, for the same reason
+   * the page is empty for one.
    */
   async count(user: AuthenticatedUser, filters: AuditFilters): Promise<number> {
+    if (user.role !== 'admin') return 0;
+
     return withUser(this.db, user.id, (tx) =>
       tx.audit_log.count({ where: this.filterOn(filters) }),
     );

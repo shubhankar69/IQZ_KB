@@ -47,7 +47,7 @@ const TRANSACTION_TIMEOUT_MS = 45_000;
 const TRANSACTION_MAX_WAIT_MS = 10_000;
 
 /**
- * Run a callback as a specific user, with Row Level Security applied.
+ * Run a callback as a specific user.
  *
  * `app.user_id` is set transaction-locally, so it applies to every query
  * in this transaction and evaporates afterwards. Pooled connections
@@ -55,7 +55,7 @@ const TRANSACTION_MAX_WAIT_MS = 10_000;
  *
  * `app.share_token_hash` is set the same way, and only when the request
  * carried a share link's token (migration 032). The two travel together
- * because the policies read them together: the token admits one article
+ * because the database reads them together: the token admits one article
  * to the reader the id names, and nothing else. An empty setting means
  * no token, which is what every request without a link has always had.
  *
@@ -65,15 +65,14 @@ const TRANSACTION_MAX_WAIT_MS = 10_000;
  * own allowance.
  *
  * This is the single place application queries should go through. Anything
- * that bypasses it runs without the identity, and so without the
- * policies.
+ * that bypasses it runs without the identity, and so without the share
+ * link and without the caller's stamp on the rows it writes.
  *
- * The identity is not the whole of the access model, and it is not the
- * part that decides what a reader may see. The rules are in
- * `db/visibility.ts` and every query carries them: the identity here is
- * the backstop for a query that forgets, and the rules are what make the
- * answer the same whether the application connects as a role the
- * policies apply to or as one they do not.
+ * The identity is not the access model, and it is not the part that
+ * decides what a reader may see. The rules are in `db/visibility.ts` and
+ * every query that reads a client, a project or an article carries them.
+ * The identity here is what the functions the database keeps read:
+ * `app_current_user_id()` and `app_shared_article_ids()`.
  *
  * The callback is handed the transaction, and every query it makes runs
  * on the same connection, which is what makes the setting mean anything.

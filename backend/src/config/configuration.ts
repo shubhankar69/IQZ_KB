@@ -38,9 +38,9 @@ export const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   DATABASE_MIGRATION_URL: z.string().min(1).optional(),
   /**
-   * The privileged identity connection. It uses a role with BYPASSRLS, which
-   * is what lets the auth path read and provision the user row before it
-   * knows who the user is. It is granted on the identity tables only.
+   * The privileged identity connection. It is granted on the identity
+   * tables only, which is what lets the auth path read and provision the
+   * user row before it knows who the user is.
    */
   IDENTITY_DATABASE_URL: z.string().min(1),
 

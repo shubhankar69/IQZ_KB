@@ -18,11 +18,12 @@ import { MetricsService } from '../common/metrics/metrics.service';
  * The insert is written on the application connection, which carries no
  * identity, because the actor of an action may not have read access to
  * the entity they are auditing. The database still decides who may read
- * the rows back: Row Level Security restricts a read to a transaction
- * whose user is an administrator (migration 025), and the rows cannot be
- * changed at all, because the application role holds INSERT and SELECT
- * only and a trigger refuses an UPDATE or a DELETE even if a grant is
- * restored. See migration 011.
+ * the rows back: the application role holds INSERT and SELECT only and
+ * the grant on UPDATE and DELETE was revoked (migration 025), and a
+ * trigger refuses an UPDATE or a DELETE even if a grant is restored.
+ * Who may read the log at all is now the application's rule, in
+ * `modules/admin/audit-log.repository.ts`, which gives a reader who is
+ * not an administrator an empty page. See migration 011.
  *
  * Having the rule in one place means it cannot drift: an action that
  * forgets to record itself is the failure mode this prevents.
@@ -45,11 +46,11 @@ export class AuditService {
    * required: an audit entry without an entity is a note, and one
    * without an actor is unattributable.
    *
-   * The insert must not return anything. Row Level Security on
-   * `audit_log` restricts reading to an administrator (migration 025),
-   * and an `INSERT ... RETURNING` applies that policy to the row it
-   * returns, so an insert that asked for the id back would fail for
-   * every caller who is not one. See migration 025.
+   * The insert must not return anything. The row is written as the
+   * administrator and not as the acting user, so the row it returns is
+   * not the caller's to read, and an insert that asked for the id back
+   * would be handing out a row of the log to the actor of the action.
+   * See migration 025.
    *
    * The statement is written out rather than built by the query builder,
    * for two reasons that point the same way.

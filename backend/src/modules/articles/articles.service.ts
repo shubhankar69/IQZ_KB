@@ -251,10 +251,8 @@ export class ArticlesService {
         A list of other people's work needs to say whose work it is: a
         draft with no author is a draft nobody can chase up. The names
         come from the display-name helper rather than from a join on
-        `users`, because the users table is behind Row Level Security and
-        a join would return no rows at all. The helper is a SECURITY
-        DEFINER function, so it keeps working on a connection the
-        policies do not apply to.
+        `users`, because the helper exposes the display name and nothing
+        else, and a join is one `select` away from the email address.
       */
       this.articles.findAuthorNames(user, rows.map((row) => row.created_by)),
     ]);

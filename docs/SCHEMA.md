@@ -13,7 +13,7 @@ version. It is generated from a model that mirrors the migrations:
 |---|---|
 | `001_core_schema.js` | Enums and 18 tables |
 | `002_search_indexes.js` | Generated `tsvector` columns and the search indexes |
-| `003_row_level_security.js` | RLS policies, helper functions, grants |
+| `003_row_level_security.js` | The policies that were there, the helper functions, the grants. The policies were dropped again by `2_remove_row_level_security` |
 | `004_uuid_v7.js` | `uuid_generate_v7()` and the id defaults |
 | `005_identity_role.js` | The privileged `iqz_identity` role |
 | `006_remove_scope.js` | Drops the `scope` column and enum; opens up visibility |
@@ -91,7 +91,7 @@ A local mirror of a Keycloak user. Provisioned on first sign-in.
 | `keycloak_sub` | `text` | Unique. The Keycloak subject claim |
 | `email` | `text` | Unique |
 | `display_name` | `text` | |
-| `role` | `text` | `admin` \| `editor` \| `developer` \| `viewer`. The **effective** role, the one the RLS helper functions read |
+| `role` | `text` | `admin` \| `editor` \| `developer` \| `viewer`. The **effective** role, the one the request carries |
 | `identity_role` | `text` | The role the identity provider asserted. Written by the auth service on every resolve |
 | `role_override` | `text` | A role pinned by an administrator. `NULL` for everyone, in which case the token wins |
 | `is_active` | `boolean` | Default `true`. Deactivated users cannot sign in |
@@ -604,37 +604,73 @@ CREATE INDEX search_queries_unmet_idx    ON search_queries (normalized_query, cr
 
 ---
 
-## Row Level Security
+## Access control
 
-RLS is enabled on every table. Three roles exist, and the separation is
-load-bearing:
+There is no Row Level Security. The read rules are in the application, in
+`backend/src/db/visibility.ts`, and every query that reads a client, a
+project or an article carries them. The policies that used to hold the same
+rules were dropped by migration `2_remove_row_level_security`: they were a
+second copy of rules the application already enforces, and a second copy is a
+copy that can drift.
 
-| Role | Used for | RLS |
+Three roles exist, and the separation is load-bearing:
+
+| Role | Used for | Grants |
 |---|---|---|
-| `iqz_admin` | Migrations. Owns the schema. | Bypassed (superuser) |
-| `iqz_app` | The application at runtime. Owns nothing. | **Applies** |
-| `iqz_identity` | The identity connection only. | Bypassed, but granted on `users`, `user_client_access`, `clients` only |
+| `iqz_admin` | Migrations. Owns the schema. | Everything (superuser) |
+| `iqz_app` | The application at runtime. Owns nothing. | Read and write on the tables, nothing else |
+| `iqz_identity` | The identity connection only. | Read and write on `users`, `user_client_access`, `clients` only |
 
 `iqz_identity` exists because resolving a principal means reading and
-provisioning the user row *before* the application knows who the user is,
-which the policies on `users` deliberately block. It is not a member of
+provisioning the user row *before* the application knows who the user is, and
+the user row belongs to the identity path alone. It is not a member of
 `iqz_app`, so the application role cannot escalate to it.
+
+### The read rules
+
+| Who | Can read |
+|---|---|
+| Admin, editor | Everything |
+| Developer, viewer | Granted clients and their projects; their own articles in any status; published or outdated articles that have no client or project, belong to a granted client, or are opened by a share link |
+
+A published or outdated article is visible to the developers granted its
+client, and to the curators. An article that belongs to no client is visible
+to every signed-in developer, because there is no client to be granted. What
+stays private is a draft: its author and the curators see it, nobody else
+does.
+
+The share link is the last arm, and it sits inside the published-and-outdated
+branch: a token opens one article and nothing else, and opens nothing at all
+once the article is a draft or archived, whatever the link's row says.
+
+`secret` articles are a separate rule, in
+`backend/src/modules/articles/secret-visibility.ts`: they are hidden from
+lists and searches unless the reader is their author or a curator. The two
+rules are applied together, with `AND` rather than by spreading one into the
+other, because each has an `OR` of its own.
 
 ### Helper functions
 
-All `SECURITY DEFINER`, owned by the migration role (a superuser), so they
-bypass RLS without recursing.
+All `SECURITY DEFINER`, owned by the migration role (a superuser). Executable
+by `iqz_app` and by nobody else: two of them delete, and they take no
+argument about who is calling.
 
 | Function | Returns |
 |---|---|
 | `app_current_user_id()` | `uuid`: the `app.user_id` setting, or `NULL` |
-| `app_is_admin()` | `boolean` |
-| `app_granted_client_ids()` | `uuid[]`: the client ids the user may see |
-| `app_can_write()` | `boolean`: role is `admin`, `editor`, or `developer` |
 | `app_shared_article_ids()` | `uuid[]`: the articles the request's share token names, or an empty array |
 | `app_current_share_link_id()` | `uuid`: the id of the link the request's share token belongs to, or `NULL` |
+| `app_display_names(ids)` | the display names of the given users, and nothing else about them |
+| `app_slug_is_taken(candidate)` | `boolean`: whether the slug is taken |
+| `app_soft_delete_attachments(article)` | `integer`: the attachments soft-deleted |
+| `app_purge_audit_log(days)` | `integer`: the audit rows purged |
+| `app_purge_search_analytics(days)` | `integer`: the search analytics purged |
 
-### How the current user reaches a policy
+Three more are left from the policy machinery and have no caller:
+`app_is_admin()`, `app_granted_client_ids()` and `app_can_write()`. They
+answer questions the application answers itself, from the request.
+
+### How the current user reaches the database
 
 The API opens a transaction and sets a transaction-local setting:
 
@@ -652,76 +688,23 @@ way, `app.share_token_hash`, to the hash of the token. An unset setting and
 an empty one both mean "no token", so a request without a link is exactly
 what it was before share links existed.
 
-### The core policy: `articles`
-
-```sql
-CREATE POLICY articles_select ON articles FOR SELECT
-  USING (
-    app_is_admin()
-    OR EXISTS (
-      SELECT 1 FROM users u
-      WHERE u.id = app_current_user_id() AND u.role IN ('admin', 'editor')
-    )
-    OR created_by = app_current_user_id()
-    OR (
-      status = ANY (ARRAY['published', 'outdated'])
-      AND (
-        (client_id IS NULL AND project_id IS NULL)
-        OR client_id = ANY (app_granted_client_ids())
-        OR project_id IN (
-          SELECT p.id FROM projects p
-          WHERE p.client_id = ANY (app_granted_client_ids())
-        )
-        OR id = ANY (app_shared_article_ids())
-      )
-    )
-  );
-
-CREATE POLICY articles_update ON articles FOR UPDATE
-  USING (app_can_write() AND (deleted_at IS NULL OR deleted_by = app_current_user_id()))
-  WITH CHECK (app_can_write() AND (deleted_at IS NULL OR deleted_by = app_current_user_id()));
-```
-
-A published or outdated article is visible to the developers granted its
-client, and to the curators. An article that belongs to no client is visible
-to every signed-in developer, because there is no client to be granted. What
-stays private is a draft: its author and the curators see it, nobody else
-does.
-
-The last arm is the share link. It sits inside the published-and-outdated
-branch, so a token opens one article and nothing else, and opens nothing at
-all once the article is a draft or archived, whatever the link's row says.
-
-The write policies are split by command (`INSERT`, `UPDATE`, `DELETE`) rather
-than one `FOR ALL`. A `FOR ALL` policy applies to `SELECT` as well, and
-Postgres treats the policies that apply to a command as alternatives, so a
-`FOR ALL` write policy silently granted read access too: a developer could
-read another developer's draft, and the deleter of a row could read the row
-they had deleted.
-
-**A deleted row is filtered by the application, not by the policy.** Postgres
-requires the new row of an `UPDATE` to satisfy the read policies, so a row
-cannot be updated into a state the read policy hides: the soft delete would
-be rejected by the database. Every read therefore asks for the rows that are
-still there.
+The setting is what the functions above read. It is not what decides what a
+reader may see: the read rules are in the query.
 
 ### Child tables
 
 Comments, verifications, attachments, revisions, code blocks and bookmarks
-all inherit the parent's visibility, because their policies only check that
-the parent row exists, and the parent lookup is itself subject to RLS. A
-comment on an article the user cannot see is therefore invisible too.
+all inherit the parent's visibility, because every one of them is filtered by
+the visibility of the article it hangs off. A comment on an article the user
+cannot see is therefore invisible too.
 
 ### The views
 
-`article_views` is written by readers, so its insert policy is the one that
-matters: a reader may record that they read an article, and only for
-themselves, and only for an article they may open: the subquery reads
-`articles` under the caller's own rights, so the article's read policy
-decides. A draft that belongs to somebody else cannot be counted by a
+`article_views` is written by readers: a reader may record that they read an
+article, and only for themselves, and only for an article they may open. The
+application resolves the article with the read rules before the row is
+written, so a draft that belongs to somebody else cannot be counted by a
 reader who cannot open it.
-
-A reader sees their own views; an administrator sees everybody's.
 
 ### Taxonomy, clients, projects
 
@@ -743,24 +726,30 @@ SELECT relname AS table, n_live_tup AS rows
 -- Columns of one table
 \d articles
 
--- Confirm RLS is on everywhere it should be
+-- Confirm there is no Row Level Security left
 SELECT relname, relrowsecurity
   FROM pg_class
  WHERE relnamespace = 'public'::regnamespace
    AND relkind = 'r'
+   AND relrowsecurity
  ORDER BY relname;
 
--- The policies on one table
-SELECT policyname, cmd, qual
-  FROM pg_policies
- WHERE tablename = 'articles';
+-- Confirm there are no policies left
+SELECT tablename, policyname FROM pg_policies WHERE schemaname = 'public';
 
--- Which role am I?
+-- Which role am I, and what may it reach?
 SELECT current_user, session_user;
+SELECT table_name, string_agg(DISTINCT privilege_type, ', ')
+  FROM information_schema.role_table_grants
+ WHERE grantee = current_user
+ GROUP BY table_name
+ ORDER BY table_name;
 
--- Does RLS actually bite? Sign in as the app role and try to read
--- another client's article. It should return zero rows.
-SELECT count(*) FROM articles;
+-- Who may call the functions the application calls?
+SELECT p.proname, p.proacl
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname = 'public' AND p.proname LIKE 'app_%'
+ ORDER BY p.proname;
 ```
 
 ---
@@ -773,5 +762,5 @@ SELECT count(*) FROM articles;
 | Timestamps | `timestamptz`, UTC |
 | Enums | Postgres enums, not lookup tables: the value set is small and closed |
 | Soft deletes | `deleted_at` / `deleted_by`. A deleted row is kept, stamped, and filtered out of every read. Articles also have an `archived` status, which takes one out of circulation without deleting it |
-| Optimistic locking | Not used. Rows are edited under RLS without a version column |
+| Optimistic locking | Not used. Rows are edited under the read rules without a version column |
 | Audit columns | Every table carries all six: `created_at`, `created_by`, `updated_at`, `updated_by`, `deleted_at`, `deleted_by` |
