@@ -9,6 +9,7 @@ import { hashShareToken, newShareToken, runWithShareToken } from '../common/shar
 import type { AuthenticatedUser } from '../common/authenticated-user';
 import { withUser } from './database';
 import { ArticleRepository } from '../modules/articles/article.repository';
+import { AnalyticsRepository } from '../modules/analytics/analytics.repository';
 import { ClientRepository } from '../modules/clients/client.repository';
 import { ProjectRepository } from '../modules/clients/project.repository';
 import { searchQuery } from '../modules/search/search-query';
@@ -86,6 +87,7 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
   let editor: AuthenticatedUser;
   let developer: AuthenticatedUser;
   let outsider: AuthenticatedUser;
+  let administrator: AuthenticatedUser;
 
   /** The client the developer has been granted. */
   let grantedClientId: string;
@@ -103,6 +105,10 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
   const createdUserIds: string[] = [];
   const createdArticleSlugs: string[] = [];
   const createdClientIds: string[] = [];
+  const createdSearchQueryIds: string[] = [];
+
+  /** The suffix the fixture rows carry. */
+  let fixtureSuffix: string;
 
   beforeAll(async () => {
     /**
@@ -131,6 +137,7 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
     await admin.query("select pg_advisory_lock(hashtext('iqz-article-fixtures'))");
 
     const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    fixtureSuffix = suffix;
 
     /**
      * A client of this suite's own, and another one.
@@ -199,6 +206,7 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
     const editorRow = await createUser('editor', 'editor');
     const developerRow = await createUser('developer', 'developer');
     const outsiderRow = await createUser('outsider', 'developer');
+    const administratorRow = await createUser('administrator', 'admin');
 
     /**
      * The grant.
@@ -313,9 +321,38 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
     editor = reader(editorRow, 'editor', []);
     developer = reader(developerRow, 'developer', [grantedClientId]);
     outsider = reader(outsiderRow, 'developer', []);
+    administrator = reader(administratorRow, 'admin', []);
+
+    /**
+     * The failing searches.
+     *
+     * Two searches that found nothing, one by the developer and one by
+     * the outsider, so the unmet-demand list has a row of each to show
+     * or to refuse. A raw query is whatever the developer pasted, so the
+     * two are told apart by their text as well as by their owner.
+     */
+    const insertSearch = async (owner: string, name: string) => {
+      const inserted = await admin.query(
+        `insert into search_queries (created_by, raw_query, normalized_query, result_count)
+         values ($1::uuid, $2, $3, 0)
+         returning id`,
+        [owner, `fixture raw query ${name} ${suffix}`, `fixture-unmet-${name}-${suffix}`],
+      );
+
+      createdSearchQueryIds.push(inserted.rows[0].id);
+    };
+
+    await insertSearch(developerRow.id, 'developer');
+    await insertSearch(outsiderRow.id, 'outsider');
   });
 
   afterAll(async () => {
+    if (createdSearchQueryIds.length > 0) {
+      await admin.query('delete from search_queries where id = any($1::uuid[])', [
+        createdSearchQueryIds,
+      ]);
+    }
+
     if (createdArticleSlugs.length > 0) {
       await admin.query('delete from articles where slug = any($1::text[])', [
         createdArticleSlugs,
@@ -513,6 +550,30 @@ describe.skipIf(!hasDatabase)('the read rules without row level security', () =>
       const total = await searchTotal(editor, otherClientId);
 
       expect(total).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the failing searches a reader may see', () => {
+    it('keeps the failing searches of other developers out of the list', async () => {
+      const analytics = new AnalyticsRepository(db);
+
+      const rows = await analytics.unmetDemand(developer, 200);
+
+      const ids = rows.map((row) => row.normalized_query);
+
+      expect(ids).toContain(`fixture-unmet-developer-${fixtureSuffix}`);
+      expect(ids).not.toContain(`fixture-unmet-outsider-${fixtureSuffix}`);
+    });
+
+    it('gives the administrator every failing search', async () => {
+      const analytics = new AnalyticsRepository(db);
+
+      const rows = await analytics.unmetDemand(administrator, 200);
+
+      const ids = rows.map((row) => row.normalized_query);
+
+      expect(ids).toContain(`fixture-unmet-developer-${fixtureSuffix}`);
+      expect(ids).toContain(`fixture-unmet-outsider-${fixtureSuffix}`);
     });
   });
 

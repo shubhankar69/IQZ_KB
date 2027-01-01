@@ -24,7 +24,7 @@ export class AnalyticsController {
       'The searches that returned nothing, ranked by how often each one ' +
       'has been asked. The count is the whole point: a question asked ' +
       'twenty-nine times outranks one asked once.\n\n' +
-      'Whose searches appear is decided by the read policy: an ' +
+      'Whose searches appear is decided by the read rules: an ' +
       'administrator sees every row and a developer sees only their own. ' +
       'An administrator reading the whole list is recorded in the audit ' +
       'log.',

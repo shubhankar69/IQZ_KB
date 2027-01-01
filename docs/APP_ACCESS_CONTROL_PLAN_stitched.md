@@ -1,7 +1,8 @@
 # Plan: move access checks into the application
 
-**Status:** implemented, 2026-12-31. The plan is kept as the record of what
-was decided and why.
+**Status:** implemented, 2026-12-31. Amended 2027-01-01: the rule for the
+failing-search list was added, and one number in the record was corrected.
+The plan is kept as the record of what was decided and why.
 
 ## Goal
 
@@ -21,6 +22,15 @@ The backend connects to PostgreSQL as `postgres`, a superuser, and PostgreSQL sk
 `secret` articles stay hidden from lists and search, as they are now (see [`secret-visibility.ts`](../backend/src/modules/articles/secret-visibility.ts)).
 
 The source of these rules was the `articles_select`, `clients_select` and `projects_select` policies in [`0_init/migration.sql`](../backend/prisma/migrations/0_init/migration.sql).
+
+One more rule was added on 2027-01-01, and it is about a table the three above do not cover:
+
+| Who | Can read |
+|---|---|
+| Admin | Every failing search in the unmet-demand dashboard |
+| Editor, developer, viewer | Their own failing searches, and nobody else's |
+
+A failing search is a row in `search_queries`, and a raw query is whatever the developer pasted, which is usually a stack trace. The rule was already stated by the `search_queries_select` policy, and it was the one read that was still left to the database: on a connection that bypasses the policies it handed every developer the raw query text of every other developer. It is now applied in the query, in [`analytics.repository.ts`](../backend/src/modules/analytics/analytics.repository.ts), the same way `/me/searches` already applies it. It is not in [`visibility.ts`](../backend/src/db/visibility.ts) because that module is about the client grants, and this rule is about who owns a row.
 
 ## Design
 
@@ -60,6 +70,7 @@ Paths are under `backend/src/modules/`.
 | 6 | Routes that change data: confirm role and ownership checks | All controllers and services | A viewer cannot write, and nobody can change what they should not | Done. The role guards were already on the write routes. Two holes were closed: an article could be filed under a client the author has not been granted, and a project could be named with a client that does not own it. |
 | 7 | Test all four roles through the API, then run the `verify:*` scripts | `backend/scripts/` | `npm run verify:auth` passes while connected as `postgres` | Done. `scripts/verify-roles.js` is new (`npm run verify:roles`). Every `verify:*` script passes on both connections. |
 | 8 | Update comments and docs that say RLS does the filtering | Repositories, `README.md`, `docs/` | They match the code | Done. |
+| 9 | The failing-search list, which was still left to the policies | `analytics/analytics.repository.ts` | A developer sees their own failing searches and nobody else's, on a connection that bypasses the policies | Done, 2027-01-01. The filter is in the query. Two tests in the integration suite and one check in `scripts/verify-roles.js` hold it. |
 
 For step 6: the routes that change data carry `@Roles` checks already, apart from session, view, click and tag detection routes, which are reads. The ownership checks in the services are confirmed route by route.
 
@@ -69,17 +80,20 @@ For step 6: the routes that change data carry `@Roles` checks already, apart fro
 |---|---|
 | Should editors and admins keep seeing every client? | Yes, as today |
 | Tag usage counts include articles a user cannot see (no titles or content). Filter them? | No, left as they are |
+| The failing-search list was left to the policies. Move it too? | Yes, 2027-01-01. It is the one read that a connection bypassing the policies turns into a disclosure of other people's stack traces. |
 
 ## How it is proved
 
 | Check | What it shows |
 |---|---|
 | `db/visibility.spec.ts` | Each role produces the filter it should, and the filter is the one the database is asked for |
-| `db/visibility.integration.spec.ts` | The same, against a real database, on a **superuser** connection, where the policies do not apply. Everything filtered out here was filtered out by the application. |
-| `scripts/verify-roles.js` | The four roles through the API: a curator sees every client, a developer and a viewer see only their grants, a developer cannot open or find another client's article, a viewer cannot write anything, and a developer cannot file an article into a client they were not granted |
+| `db/visibility.integration.spec.ts` | The same, against a real database, on a **superuser** connection, where the policies do not apply. Everything filtered out here was filtered out by the application. It also holds the rule for the failing-search list. |
+| `scripts/verify-roles.js` | The four roles through the API: a curator sees every client, a developer and a viewer see only their grants, a developer cannot open or find another client's article, a viewer cannot write anything, a developer cannot file an article into a client they were not granted, and an administrator sees every failing search while a developer and a viewer see only their own |
 | `npm run verify:auth` and the other `verify:*` scripts | The whole API, end to end, on both connection roles |
 
-The integration suite fails (9 of its 20 tests) when the rules are switched off, so it is not a test that passes either way.
+The integration suite fails (10 of its 23 tests) when the rules are switched off, so it is not a test that passes either way. The two tests for the failing-search list fail when that one filter is removed, on the same connection.
+
+The count was 9 of 20 in the first version of this record, and 21 tests in the suite. Both numbers were wrong: the suite holds 23 tests now, and 10 of them fail when the rules are switched off.
 
 ## Risks
 

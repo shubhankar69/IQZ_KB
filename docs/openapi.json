@@ -2410,6 +2410,16 @@
               }
             }
           },
+          "404": {
+            "description": "The client or the project the article names is not one the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
           "429": {
             "description": "The rate limit was reached. The answer carries a `Retry-After` header with the number of seconds to wait.",
             "content": {
@@ -2603,7 +2613,7 @@
             }
           },
           "404": {
-            "description": "No article with that id or slug is visible to the caller.",
+            "description": "No article with that id or slug is visible to the caller, or the client or the project the patch names is not one the caller may see.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5154,7 +5164,7 @@
     },
     "/dashboard/unmet-demand": {
       "get": {
-        "description": "The searches that returned nothing, ranked by how often each one has been asked. The count is the whole point: a question asked twenty-nine times outranks one asked once.\n\nWhose searches appear is decided by the read policy: an administrator sees every row and a developer sees only their own. An administrator reading the whole list is recorded in the audit log.",
+        "description": "The searches that returned nothing, ranked by how often each one has been asked. The count is the whole point: a question asked twenty-nine times outranks one asked once.\n\nWhose searches appear is decided by the read rules: an administrator sees every row and a developer sees only their own. An administrator reading the whole list is recorded in the audit log.",
         "operationId": "AnalyticsController_unmetDemand",
         "parameters": [
           {

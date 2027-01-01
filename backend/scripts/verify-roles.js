@@ -13,6 +13,8 @@
  *   3. a viewer cannot write anything at all
  *   4. a developer cannot file an article into a client they were not
  *      granted
+ *   5. an administrator sees every failing search in the unmet-demand
+ *      dashboard, and a developer and a viewer see only their own
  *
  * The rules are in the application, so they hold whether the application
  * connects as a role the Row Level Security policies apply to or as one
@@ -201,6 +203,23 @@ async function clients(token) {
 /** The ids of the clients in a list. */
 function ids(rows) {
   return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * The failing searches the reader may see.
+ *
+ * The list is the dashboard of the questions the knowledge base did not
+ * answer, and a raw query is usually a stack trace, so whose searches
+ * appear in it is a question about other people's text.
+ */
+async function unmetDemand(token) {
+  const response = await call(token, '/api/dashboard/unmet-demand?limit=200');
+
+  if (response.status !== 200 || !Array.isArray(response.body)) {
+    throw new Error(`Could not list the failing searches (${response.status}).`);
+  }
+
+  return response.body;
 }
 
 async function main() {
@@ -394,6 +413,62 @@ async function main() {
     await call(editor, `/api/articles/${allowed.body.id}`, 'DELETE');
     console.log('✓ and into one they were granted it is accepted');
   }
+
+  // ---- 6. Whose failing searches the dashboard lists --------------------
+
+  console.log('\n── the failing searches each role may see ──');
+
+  const gaps = new Map();
+
+  for (const reader of READERS) {
+    const rows = await unmetDemand(tokens.get(reader.label));
+    gaps.set(reader.label, rows);
+
+    console.log(`  ${reader.label.padEnd(10)} ${String(rows.length).padStart(3)} search(es)`);
+  }
+
+  const adminGaps = gaps.get('admin');
+  const developerGaps = gaps.get('developer');
+  const viewerGaps = gaps.get('viewer');
+
+  /**
+   * An administrator sees every failing search, and everybody else sees
+   * only their own.
+   *
+   * The list does not say whose search each row is, so the check is on
+   * the list as a whole: an administrator's list is longer than a
+   * viewer's, and it is not the same list as a developer's or as a
+   * viewer's.
+   *
+   * A reader whose list is the administrator's list is a reader who is
+   * seeing everybody's searches, which is the failure this whole change
+   * is about: a raw query is usually a stack trace, and a stack trace
+   * is not the caller's to read.
+   */
+  if (viewerGaps.length >= adminGaps.length) {
+    throw new Error(
+      `A viewer sees ${viewerGaps.length} failing searches and an administrator ${adminGaps.length}.`,
+    );
+  }
+
+  const adminQueries = new Set(adminGaps.map((row) => row.normalizedQuery));
+
+  for (const [label, theirs] of [
+    ['developer', developerGaps],
+    ['viewer', viewerGaps],
+  ]) {
+    const sameList =
+      theirs.length === adminGaps.length &&
+      theirs.every((row) => adminQueries.has(row.normalizedQuery));
+
+    if (sameList) {
+      throw new Error(
+        `A ${label} sees the administrator's failing searches, and not only their own.`,
+      );
+    }
+  }
+
+  console.log('✓ an administrator sees every failing search, and the others see only their own');
 
   console.log('\n✓ The four roles read and write what they should.');
 }

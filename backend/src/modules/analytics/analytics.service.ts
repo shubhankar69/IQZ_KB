@@ -12,9 +12,11 @@ import { AnalyticsRepository } from './analytics.repository';
  * ranked work queue: these are the questions developers asked and the KB
  * failed to answer.
  *
- * Whose searches appear is decided by the `search_queries` policy, which
- * admits a developer's own queries and an administrator's. There is no
- * filter here on top of that, so the policy is what decides.
+ * Whose searches appear is decided by the rule in the repository: an
+ * administrator sees every row and a developer sees only their own. The
+ * rule is applied in the query rather than left to the `search_queries`
+ * policy, so the answer is the same whichever role the application
+ * connects as.
  */
 @Injectable()
 export class AnalyticsService {
@@ -39,7 +41,7 @@ export class AnalyticsService {
      * The read is recorded.
      *
      * The rows are the search text of everybody who has used the system,
-     * not the caller's own: the policy admits an administrator to every
+     * not the caller's own: the rule admits an administrator to every
      * row. A read of other people's searches is something somebody did,
      * and the record of what somebody did is the point of the audit log.
      *

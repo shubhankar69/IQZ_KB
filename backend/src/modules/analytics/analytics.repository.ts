@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import type { SearchQuerySelect, TagSelect } from '../../db/types';
 import { withUser } from '../../db/database';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
@@ -49,6 +49,25 @@ export class AnalyticsRepository {
       example_raw_queries: string[] | null;
     }>
   > {
+    /**
+     * Whose searches appear.
+     *
+     * The rule is the one the `search_queries` policy states: a
+     * developer sees only their own searches, and an administrator sees
+     * every row. The filter is applied here rather than left to the
+     * policy, because a connection that bypasses the policies - a
+     * superuser, or a role with `BYPASSRLS` - would otherwise hand a
+     * signed-in developer the raw query text of every other developer,
+     * and a raw query is usually a stack trace.
+     *
+     * The administrator's read of everybody's searches is a privileged
+     * act, and the service records it in the audit log.
+     */
+    const owner =
+      user.role === 'admin'
+        ? Prisma.sql`true`
+        : Prisma.sql`search_queries.created_by = ${user.id}::uuid`;
+
     return withUser(this.db, user.id, (tx) =>
       /**
        * Kysely had no `arrayAgg` helper, and the distinct list of
@@ -83,6 +102,7 @@ export class AnalyticsRepository {
         FROM search_queries
         WHERE search_queries.deleted_at IS NULL
           AND search_queries.result_count = 0
+          AND ${owner}
         GROUP BY search_queries.normalized_query
         ORDER BY search_count DESC
         LIMIT ${limit}
