@@ -275,16 +275,37 @@ Every route here changes who can do what, so all of them need the
 | `GET /admin/clients` | List every client, including the retired ones |
 | `GET /admin/audit-log` | Read the audit log |
 
-### Analytics — 3, and Browse — 2, and Search — 1
+### Analytics — 8, and Browse — 2, and Search — 1
 
 | Route | What | Auth |
 |---|---|---|
+| `GET /dashboard/summary` | The numbers at the top of the dashboard | Bearer |
+| `GET /dashboard/timeseries` | The dashboard series, one point per bucket | Bearer |
+| `GET /dashboard/readership` | The articles people read | Bearer |
+| `GET /dashboard/contributors` | The people who published the most articles, over the window | Bearer |
+| `GET /dashboard/article-health` | The articles that need somebody to look at them | Bearer |
 | `GET /dashboard/unmet-demand` | List the questions the knowledge base failed to answer | Bearer |
 | `GET /dashboard/coverage` | List the tags the knowledge base is thin on | Bearer |
 | `GET /me/searches` | List the signed-in user's recent searches | Bearer |
 | `GET /browse` | Read the shape of the knowledge base | Bearer |
 | `GET /browse/articles` | List the articles in one group | Bearer |
 | `GET /search` | Search the knowledge base | Bearer |
+
+The dashboard routes take two optional query parameters. `range` is
+the window the figures are measured over: `30d`, `90d` or `12m`, and
+`30d` is the default. `bucket` is how wide one point of a series is:
+`day` or `month`, and it is derived from the range when it is absent.
+A value that is not one of the two lists is refused rather than
+rounded to the nearest one that exists.
+
+`GET /dashboard/contributors` answers with the people who published
+the most in the window, and the counts line up with the buckets of
+that window, so the answer says who published the most and when.
+
+Whose rows the figures cover is decided by the read rules. An
+administrator sees every row and everybody else sees their own, and
+the `scope` field of the summary and the timeseries says which of the
+two the answer is.
 
 ### Auth — 4, and Health — 2, and Metrics — 1
 

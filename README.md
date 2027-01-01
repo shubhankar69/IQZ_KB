@@ -189,7 +189,9 @@ cd backend && npm run dev     # NestJS on http://localhost:3000
 cd frontend && npm run dev    # Vite on http://localhost:5173
 ```
 
-Open **http://localhost:5173**.
+Open **http://localhost:5173**. The sign-in lands on the **Dashboard**,
+which is the front door of the app: how the knowledge base is doing, and
+where the gaps are. Search has its own address at `/search`.
 
 ### Sign in
 
@@ -204,8 +206,8 @@ Keycloak is seeded with four users, each with a different role:
 
 ### Try the search
 
-Paste the seeded stack trace into the search box and the exact-match path
-should find the article:
+Press `/` to jump to the search box, or open `/search`. Paste the seeded
+stack trace into it and the exact-match path should find the article:
 
 ```
 java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
@@ -215,6 +217,63 @@ java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not avail
 
 The same trace with different line numbers should still match: line numbers
 are stripped when the fingerprint is computed.
+
+### The dashboard
+
+**Dashboard** in the rail is the page that answers "how is the
+knowledge base doing". Its panels describe the knowledge base: what is
+being written and published, whether the searches are landing, whether
+the fixes hold up, which articles people read, and where the gaps are.
+
+A curator sees all of it. A reader sees the part their clients cover,
+and the heading says which of the two they are looking at.
+
+| Panel | What it says |
+|---|---|
+| Articles written | The articles written and published, by day or by month |
+| Searches | The searches made and the searches that found nothing |
+| Readers | The articles read |
+| How the fixes are holding | The verdicts people gave: worked, didn't work, different cause |
+| Top contributors | Who published the most articles, and how many |
+| Most read | The articles in circulation, most read first |
+| Tag coverage | The thinnest tags first: the gaps |
+| Articles needing attention | The ones marked out of date, the ones nobody has touched, the ones nobody has verified |
+
+The work queue is not on it. **Unmet demand** has a page of its own,
+because a list a person works through is a different thing from a page
+of measurements.
+
+**Top contributors** counts the published articles by the person the
+article says published them, which is not always the person who wrote
+it: an editor who publishes somebody else's draft is the one the
+article names. An article that was published and then marked as out of
+date still counts, because the person who published it put it into
+circulation, and a draft does not count because nobody has seen it yet.
+
+It follows the window too. The count is of the articles published in
+the window, and the marks under each name are the buckets of that
+window, so the panel says who published the most and when they did it.
+The window and the bucket are the same ones the charts are cut by.
+
+The window is a choice on the page: thirty days, ninety days, or twelve
+months, and the series can be cut by day or by month. Two things are
+worth knowing about the numbers.
+
+**The figures carry the read rules.** An administrator sees every row
+and everybody else sees their own, so "14 searches" means fourteen
+searches by everybody for one and by one person for the other. The
+response says which of the two it is.
+
+**The search line stops where the data stops.** The search rows are
+swept after ninety days, so a twelve month series has no searches in its
+earlier part. The line is broken there rather than drawn as a row of
+zeroes, because "nobody searched" and "nothing was recorded" are
+different facts.
+
+Every chart has two buttons in its corner, a chart and a table, and the
+table holds the same numbers the picture draws. Three of the four series
+colours sit below three-to-one against white, so the meaning does not
+rest on the colour alone.
 
 ### Keyboard shortcuts
 
@@ -721,13 +780,15 @@ iqz-kb/
 │  └─ src/
 │     ├─ components/           layout, cards, badges, filters, markdown
 │     │  ├─ article/           the article page's parts
-│     │  ├─ editor/            the editor's form and panels
+│     │  ├─ charts/            the dashboard's charts: scale, frame, line, bar,
+│     │  │                    contributors
 │     │  └─ ui/                button, badge, form, spinner, section
 │     ├─ hooks/                form state
 │     ├─ lib/                  api modules, query hooks and keys, auth,
 │     │                        http client, keycloak grants, lookups
 │     ├─ shared/               the copy of the shared vocabulary this app uses
-│     └─ pages/                login, search, article, editor, drafts, browse, admin
+│     └─ pages/                login, dashboard, search, article, editor, drafts,
+│                              browse, unmet, admin
 ├─ infra/
 │  ├─ docker/                  compose stack, Postgres roles, Keycloak realm
 │  └─ setup/                   bootstrap for existing PostgreSQL / Keycloak

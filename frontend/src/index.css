@@ -38,6 +38,27 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /**
+     Chart series.
+
+     The categorical slots, in a fixed order. The order is the
+     safety mechanism rather than a preference: the hues are chosen so
+     that neighbouring slots stay apart for a reader who cannot tell
+     them apart by hue, and a chart that adds a series takes the next
+     slot rather than making one up.
+
+     The values are not the application's low-chroma neutrals. A chart
+     needs its series to be apart from each other, and a palette that
+     is deliberately near-grey is a palette that cannot say which line
+     is which. These are the steps of the same method the rest of the
+     interface is built on, validated for both surfaces with the
+     colour-separation checks.
+     */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+
   /* Navigation rail: always dark, in both themes, so the shell keeps a
      stable frame as the content surface flips. */
   --color-sidebar: var(--sidebar);
@@ -109,6 +130,24 @@
   --input: oklch(0.86 0.008 255);
   --ring: oklch(0.45 0.13 257);
 
+  /**
+     The chart series, in light mode.
+
+     The steps are chosen against the card surface (#ffffff) and
+     checked with the colour-separation tests: the neighbouring slots
+     stay apart for a reader who cannot tell them apart by hue, and
+     the set stays legible on white.
+
+     Three of the four sit below three-to-one against white. That is
+     allowed, and it obliges rather than forbids: every chart that
+     uses them ships a table view and labels its bars, so the colour
+     is never the only thing carrying the meaning.
+     */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+
   --sidebar: oklch(0.235 0.021 258);
   --sidebar-foreground: oklch(0.86 0.008 250);
   --sidebar-muted: oklch(0.62 0.015 255);
@@ -150,6 +189,19 @@
   --border: oklch(0.30 0.014 258);
   --input: oklch(0.33 0.015 258);
   --ring: oklch(0.66 0.14 252);
+
+  /**
+     The chart series, in dark mode.
+
+     The same eight hues stepped for the dark surface, not the light
+     steps made darker: a step that was chosen to sit on white is the
+     wrong step on a near-black card, and a flip of the light values is
+     not a dark palette.
+     */
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
 
   --sidebar: oklch(0.155 0.014 258);
   --sidebar-foreground: oklch(0.86 0.008 250);

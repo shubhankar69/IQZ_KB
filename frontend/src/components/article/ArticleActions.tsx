@@ -127,7 +127,7 @@ export function ArticleActions({
     onSuccess: () => {
       invalidate(queryClient, articleKeys.lists());
       invalidate(queryClient, [queryKeys.search({})]);
-      navigate('/');
+      navigate('/search');
     },
   });
 

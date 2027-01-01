@@ -42,7 +42,7 @@ export function NotFoundPanel() {
       title="Article not found"
       description="It may have been archived, or it may belong to a client you cannot access."
       action={
-        <Link to="/">
+        <Link to="/search">
           <Button>Back to search</Button>
         </Link>
       }

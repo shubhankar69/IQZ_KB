@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
-import { CircleAlert, FileText, Keyboard, Library, LogOut, Menu, Monitor, Moon, PenLine, Search, Settings, Sun, X, type LucideIcon } from 'lucide-react';
+import { CircleAlert, FileText, Keyboard, LayoutDashboard, Library, LogOut, Menu, Monitor, Moon, PenLine, Search, Settings, Sun, X, type LucideIcon } from 'lucide-react';
 import { canContribute, canCurate, type Role } from '../shared';
 import { useSession } from '../lib/auth';
 import { useAllArticles } from '../lib/queries/use-article';
@@ -109,7 +109,8 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Workspace',
     items: [
-      { to: '/', label: 'Search', icon: Search, end: true },
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/search', label: 'Search', icon: Search, end: true },
       { to: '/browse', label: 'Browse', icon: Library },
       { to: '/unmet', label: 'Unmet demand', icon: CircleAlert },
     ],

@@ -107,6 +107,44 @@ export const queryKeys = {
   /** The signed-in user's own recent searches. */
   mySearches: (): QueryKey => ['my-searches'],
 
+  /**
+   * The numbers at the top of the dashboard.
+   *
+   * The window is part of the key, because the same endpoint answered
+   * over a fortnight and over a year are two answers.
+   */
+  dashboardSummary: (range: string): QueryKey => ['dashboard', 'summary', range],
+
+  /**
+   * The dashboard series.
+   *
+   * The bucket is part of the key as well as the window: a day and a
+   * month are two series, and one cache entry cannot hold both.
+   */
+  dashboardTimeseries: (range: string, bucket: string): QueryKey => [
+    'dashboard',
+    'timeseries',
+    range,
+    bucket,
+  ],
+
+  /** The articles people read. */
+  dashboardReadership: (): QueryKey => ['dashboard', 'readership'],
+
+  /** The people who published the most articles, over the window. */
+  dashboardContributors: (range: string, bucket: string): QueryKey => [
+    'dashboard',
+    'contributors',
+    range,
+    bucket,
+  ],
+
+  /** The articles that need somebody to look at them. */
+  dashboardArticleHealth: (): QueryKey => ['dashboard', 'article-health'],
+
+  /** The tag coverage, for the dashboard's thin-tag panel. */
+  dashboardCoverage: (): QueryKey => ['dashboard', 'coverage'],
+
   /** The admin console's view of every client, retired ones included. */
   adminClients: (): QueryKey => ['admin', 'clients'],
 

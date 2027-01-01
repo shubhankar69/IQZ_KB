@@ -1,4 +1,4 @@
-import { formatVersionScope, type Article } from '../../shared';
+import { formatVersionScope, STALE_AFTER_DAYS, type Article } from '../../shared';
 import { ClassificationBadge } from '../ClassificationBadge';
 import { TagChips } from '../TagChips';
 import { SuccessRate } from '../ArticleCard';
@@ -25,7 +25,7 @@ export function ArticleHeader({
    * The staleness hint. An article that has not been touched for a long
    * time and was verified against specific versions may no longer apply.
    */
-  const staleHint = ageInDays > 540 && article.versionScope;
+  const staleHint = ageInDays > STALE_AFTER_DAYS && article.versionScope;
 
   /**
    * The version scope, as it is read rather than as it is stored.

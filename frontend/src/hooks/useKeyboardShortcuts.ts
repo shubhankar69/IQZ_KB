@@ -99,7 +99,7 @@ export function useKeyboardShortcuts(): void {
            * a reader who pressed `/` to go back to the box they had
            * searched in would find their results gone.
            */
-          if (pathname !== '/') navigate('/');
+          if (pathname !== '/search') navigate('/search');
 
           useSearchFocus.getState().request();
           break;

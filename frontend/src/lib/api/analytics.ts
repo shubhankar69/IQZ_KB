@@ -1,4 +1,14 @@
-import type { CoverageEntry, UnmetDemandEntry } from '../../shared';
+import type {
+  CoverageEntry,
+  DashboardArticleHealth,
+  DashboardBucket,
+  DashboardContributors,
+  DashboardRange,
+  DashboardReadership,
+  DashboardSummary,
+  DashboardTimeseries,
+  UnmetDemandEntry,
+} from '../../shared';
 import { get } from './request';
 
 /** One of a user's own recent searches. */
@@ -27,4 +37,21 @@ export const analyticsApi = {
   coverage: () => get<CoverageEntry[]>('/dashboard/coverage'),
 
   mySearches: () => get<RecentSearch[]>('/me/searches'),
+
+  /** The numbers at the top of the dashboard. */
+  summary: (range: DashboardRange) => get<DashboardSummary>('/dashboard/summary', { range }),
+
+  /** The series, one point per bucket. */
+  timeseries: (range: DashboardRange, bucket: DashboardBucket) =>
+    get<DashboardTimeseries>('/dashboard/timeseries', { range, bucket }),
+
+  /** The articles people read. */
+  readership: () => get<DashboardReadership>('/dashboard/readership'),
+
+  /** The people who published the most articles, over the window. */
+  contributors: (range: DashboardRange, bucket: DashboardBucket) =>
+    get<DashboardContributors>('/dashboard/contributors', { range, bucket }),
+
+  /** The articles that need somebody to look at them. */
+  articleHealth: () => get<DashboardArticleHealth>('/dashboard/article-health'),
 };

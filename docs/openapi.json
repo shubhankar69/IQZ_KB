@@ -5292,6 +5292,343 @@
         ]
       }
     },
+    "/dashboard/summary": {
+      "get": {
+        "description": "The counts of the articles, the counts of the period, and the verdicts on the fixes.\n\nWhose rows are counted is decided by the read rules: an administrator sees every row and everybody else sees their own. The `scope` field says which of the two the answer is.",
+        "operationId": "AnalyticsController_summary",
+        "parameters": [
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "description": "The window the period counts are measured over. Defaults to 30 days.",
+            "schema": {
+              "enum": [
+                "30d",
+                "90d",
+                "12m"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The numbers at the top of the dashboard",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/dashboard/timeseries": {
+      "get": {
+        "description": "What happened over the window: the articles written and published, the searches made and the searches that found nothing, and the articles read.\n\nThe bucket is derived from the range when the caller does not name one: days for a window of days, months for a window of a year. A bucket with nothing in it is a bucket with a zero in it.\n\nThe search rows are swept on a retention window, so a window longer than that has no searches in its earlier part. The `searchWindowFrom` field says where the search data starts.",
+        "operationId": "AnalyticsController_timeseries",
+        "parameters": [
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "description": "The window the series covers. Defaults to 30 days.",
+            "schema": {
+              "enum": [
+                "30d",
+                "90d",
+                "12m"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": false,
+            "in": "query",
+            "description": "How wide one bucket is. Derived from the range when it is absent.",
+            "schema": {
+              "enum": [
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The points, first to last.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardTimeseriesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The dashboard series, one point per bucket",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/dashboard/contributors": {
+      "get": {
+        "description": "Who put the most articles into circulation in the window, and how many.\n\nThe count is of the published articles: an article that was published and then marked as out of date still counts, and a draft does not. The publisher is the person the article says published it, which is not always the person who wrote it.\n\nThe counts line up with the buckets of the window, so the answer says both who published the most and when.\n\nWhose articles are counted is decided by the read rules.",
+        "operationId": "AnalyticsController_contributors",
+        "parameters": [
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "description": "The window the count is measured over. Defaults to 30 days.",
+            "schema": {
+              "enum": [
+                "30d",
+                "90d",
+                "12m"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": false,
+            "in": "query",
+            "description": "How wide one bucket is. Derived from the range when it is absent.",
+            "schema": {
+              "enum": [
+                "day",
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The people, most articles first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardContributorsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The people who published the most articles, over the window",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/dashboard/readership": {
+      "get": {
+        "description": "The articles in circulation, most read first, with the share of verdicts that said each fix worked.",
+        "operationId": "AnalyticsController_readership",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many entries to return. Defaults to 50 and is capped at 200.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "example": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The articles, most read first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardReadershipDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The articles people read",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/dashboard/article-health": {
+      "get": {
+        "description": "Three lists: the articles marked as out of date, the ones nobody has touched for a long time, and the ones nobody has verified.",
+        "operationId": "AnalyticsController_articleHealth",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "How many entries each list returns. Defaults to 50 and is capped at 200.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "example": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The three lists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardArticleHealthDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in. The request carried no bearer token, or the token could not be verified.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Something failed that was not expected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The articles that need somebody to look at them",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
     "/me/searches": {
       "get": {
         "description": "The caller's own recent searches, so that they can pick up where they left off. It is their own and nobody else's.",
@@ -8904,6 +9241,506 @@
           "tagName",
           "kind",
           "articleCount"
+        ]
+      },
+      "DashboardArticleCountsDto": {
+        "type": "object",
+        "properties": {
+          "published": {
+            "type": "number",
+            "description": "The articles in circulation.",
+            "example": 128
+          },
+          "outdated": {
+            "type": "number",
+            "description": "The articles marked as out of date.",
+            "example": 9
+          },
+          "drafts": {
+            "type": "number",
+            "description": "The articles being written.",
+            "example": 12
+          },
+          "archived": {
+            "type": "number",
+            "description": "The articles that were withdrawn.",
+            "example": 3
+          },
+          "neverVerified": {
+            "type": "number",
+            "description": "The articles nobody has ever verified.",
+            "example": 41
+          }
+        },
+        "required": [
+          "published",
+          "outdated",
+          "drafts",
+          "archived",
+          "neverVerified"
+        ]
+      },
+      "DashboardPeriodCountsDto": {
+        "type": "object",
+        "properties": {
+          "articlesCreated": {
+            "type": "number",
+            "description": "The articles written in the period.",
+            "example": 14
+          },
+          "articlesPublished": {
+            "type": "number",
+            "description": "The articles published in the period.",
+            "example": 11
+          },
+          "searches": {
+            "type": "number",
+            "description": "The searches made in the period.",
+            "example": 220
+          },
+          "zeroResultSearches": {
+            "type": "number",
+            "description": "The searches that found nothing.",
+            "example": 37
+          },
+          "views": {
+            "type": "number",
+            "description": "The articles read in the period.",
+            "example": 480
+          }
+        },
+        "required": [
+          "articlesCreated",
+          "articlesPublished",
+          "searches",
+          "zeroResultSearches",
+          "views"
+        ]
+      },
+      "DashboardVerificationCountsDto": {
+        "type": "object",
+        "properties": {
+          "worked": {
+            "type": "number",
+            "description": "The verdicts that said the fix worked.",
+            "example": 60
+          },
+          "didNotWork": {
+            "type": "number",
+            "description": "The verdicts that said it did not.",
+            "example": 8
+          },
+          "differentCause": {
+            "type": "number",
+            "description": "The verdicts that said it was a different cause.",
+            "example": 5
+          },
+          "rate": {
+            "type": "number",
+            "description": "The share of verdicts that said the fix worked. Zero to one.",
+            "example": 0.82
+          }
+        },
+        "required": [
+          "worked",
+          "didNotWork",
+          "differentCause",
+          "rate"
+        ]
+      },
+      "DashboardSummaryDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "description": "The window the period counts are measured over.",
+            "enum": [
+              "30d",
+              "90d",
+              "12m"
+            ],
+            "example": "30d"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Whose activity the period counts cover. `all` is every row and `own` is the caller's own rows.",
+            "enum": [
+              "all",
+              "own"
+            ],
+            "example": "all"
+          },
+          "articles": {
+            "description": "The counts of the articles.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardArticleCountsDto"
+              }
+            ]
+          },
+          "period": {
+            "description": "The counts of the period.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardPeriodCountsDto"
+              }
+            ]
+          },
+          "verification": {
+            "description": "The verdicts on the fixes.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DashboardVerificationCountsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "range",
+          "scope",
+          "articles",
+          "period",
+          "verification"
+        ]
+      },
+      "DashboardTimeseriesPointDto": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "The first moment of the bucket.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "articlesCreated": {
+            "type": "number",
+            "description": "The articles written in the bucket.",
+            "example": 2
+          },
+          "articlesPublished": {
+            "type": "number",
+            "description": "The articles published in the bucket.",
+            "example": 1
+          },
+          "searches": {
+            "type": "number",
+            "description": "The searches made in the bucket.",
+            "example": 14
+          },
+          "zeroResultSearches": {
+            "type": "number",
+            "description": "The searches that found nothing in the bucket.",
+            "example": 3
+          },
+          "views": {
+            "type": "number",
+            "description": "The articles read in the bucket.",
+            "example": 26
+          }
+        },
+        "required": [
+          "at",
+          "articlesCreated",
+          "articlesPublished",
+          "searches",
+          "zeroResultSearches",
+          "views"
+        ]
+      },
+      "DashboardTimeseriesDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "description": "The window the series covers.",
+            "enum": [
+              "30d",
+              "90d",
+              "12m"
+            ],
+            "example": "30d"
+          },
+          "bucket": {
+            "type": "string",
+            "description": "How wide one bucket is.",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "example": "day"
+          },
+          "from": {
+            "type": "string",
+            "description": "The first moment of the window.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "to": {
+            "type": "string",
+            "description": "The first moment after the window.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "searchWindowFrom": {
+            "type": "string",
+            "description": "The first moment the search data covers. The search rows are swept on a retention window, so a longer window has no searches in its earlier part.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "points": {
+            "description": "The points, first to last.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTimeseriesPointDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "bucket",
+          "from",
+          "to",
+          "searchWindowFrom",
+          "points"
+        ]
+      },
+      "DashboardContributorDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The person's id.",
+            "format": "uuid",
+            "example": "6f1d2c3b-4a59-4e6f-8b7c-9d0e1f2a3b4c"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The person's name.",
+            "example": "Ada Lovelace"
+          },
+          "publishedCount": {
+            "type": "number",
+            "description": "The articles they published in the window.",
+            "example": 42
+          },
+          "counts": {
+            "description": "The articles they published in each bucket of the window, in the order of the buckets of the response.",
+            "example": [
+              1,
+              0,
+              2,
+              1
+            ],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "displayName",
+          "publishedCount",
+          "counts"
+        ]
+      },
+      "DashboardContributorsDto": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "type": "string",
+            "description": "The window the count is measured over.",
+            "enum": [
+              "30d",
+              "90d",
+              "12m"
+            ],
+            "example": "30d"
+          },
+          "bucket": {
+            "type": "string",
+            "description": "How wide one bucket is.",
+            "enum": [
+              "day",
+              "month"
+            ],
+            "example": "day"
+          },
+          "from": {
+            "type": "string",
+            "description": "The first moment of the window.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "to": {
+            "type": "string",
+            "description": "The first moment after the window.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "buckets": {
+            "description": "The buckets of the window, first to last.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "people": {
+            "description": "The people, most articles first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardContributorDto"
+            }
+          }
+        },
+        "required": [
+          "range",
+          "bucket",
+          "from",
+          "to",
+          "buckets",
+          "people"
+        ]
+      },
+      "DashboardReadershipEntryDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The article's slug.",
+            "example": "hikari-pool-exhausted"
+          },
+          "title": {
+            "type": "string",
+            "description": "The article's title.",
+            "example": "Connection pool exhausted"
+          },
+          "views": {
+            "type": "number",
+            "description": "How many times it has been read.",
+            "example": 92
+          },
+          "verificationRate": {
+            "type": "number",
+            "description": "The share of verdicts that said the fix worked. Null when nobody has verified it.",
+            "nullable": true,
+            "example": 0.8
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When it was last changed.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "views",
+          "verificationRate",
+          "updatedAt"
+        ]
+      },
+      "DashboardReadershipDto": {
+        "type": "object",
+        "properties": {
+          "totalViews": {
+            "type": "number",
+            "description": "The reads across the articles in circulation.",
+            "example": 480
+          },
+          "articles": {
+            "description": "The articles, most read first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DashboardReadershipEntryDto"
+            }
+          }
+        },
+        "required": [
+          "totalViews",
+          "articles"
+        ]
+      },
+      "ArticleHealthEntryDto": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "The article's slug.",
+            "example": "hikari-pool-exhausted"
+          },
+          "title": {
+            "type": "string",
+            "description": "The article's title.",
+            "example": "Connection pool exhausted"
+          },
+          "status": {
+            "type": "string",
+            "description": "The article's status.",
+            "enum": [
+              "draft",
+              "published",
+              "outdated",
+              "archived"
+            ],
+            "example": "outdated"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "When it was last changed.",
+            "format": "date-time",
+            "example": "2026-01-15T10:30:00.000Z"
+          },
+          "views": {
+            "type": "number",
+            "description": "How many times it has been read.",
+            "example": 92
+          },
+          "daysSinceUpdate": {
+            "type": "number",
+            "description": "How many days ago it was last changed.",
+            "example": 620
+          }
+        },
+        "required": [
+          "slug",
+          "title",
+          "status",
+          "updatedAt",
+          "views",
+          "daysSinceUpdate"
+        ]
+      },
+      "DashboardArticleHealthDto": {
+        "type": "object",
+        "properties": {
+          "outdated": {
+            "description": "The articles that have been marked as out of date.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleHealthEntryDto"
+            }
+          },
+          "stale": {
+            "description": "The articles nobody has touched for a long time.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleHealthEntryDto"
+            }
+          },
+          "neverVerified": {
+            "description": "The articles nobody has verified.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleHealthEntryDto"
+            }
+          }
+        },
+        "required": [
+          "outdated",
+          "stale",
+          "neverVerified"
         ]
       },
       "MySearchEntryDto": {

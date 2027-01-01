@@ -397,6 +397,8 @@ CREATE TABLE article_impressions (
 
 `search_queries` is the raw material for the **unmet demand dashboard** (§5.3), arguably the highest-leverage page for a small team, because it converts the KB from a passive archive into a ranked work queue.
 
+The dashboard that grew out of it reads the other tables the same way: `articles` for what has been written and published, `verifications` for whether the fixes hold up, `article_views` and `articles.view_count` for what people read, and `article_impressions` for what they clicked. Each of those aggregates groups by the moment the row happened, so `articles.created_at`, `articles.published_at`, `verifications.created_at` and `article_views.created_at` carry indexes of their own (migration 005).
+
 #### Audit
 
 ```sql
@@ -918,7 +920,7 @@ iqz-kb/
 │  │     │  ├─ search/        query classification, retrieval, ranking
 │  │     │  ├─ tags/          taxonomy, detection, merge
 │  │     │  ├─ feedback/      verifications, comments, bookmarks
-│  │     │  ├─ analytics/     unmet demand, coverage
+│  │     │  ├─ analytics/     the dashboard: unmet demand, coverage, summary, series
 │  │     │  ├─ browse/        the client → project → articles tree
 │  │     │  └─ admin/         users, access grants, audit log
 │  │     ├─ db/               Prisma setup, the read rules
@@ -1025,6 +1027,11 @@ POST   /api/tags/:id/promote          admin: free-form → curated
 DELETE /api/tags/:id                  admin: delete a tag
 
 # Analytics
+GET    /api/dashboard/summary           the numbers at the top of the dashboard
+GET    /api/dashboard/timeseries         one point per bucket
+GET    /api/dashboard/readership         the articles people read
+GET    /api/dashboard/contributors       who published the most articles
+GET    /api/dashboard/article-health     the articles that need looking at
 GET    /api/dashboard/unmet-demand
 GET    /api/dashboard/coverage
 GET    /api/me/searches
@@ -1127,6 +1134,83 @@ would do it, and neither does the database.
 **A client-access grant has nothing to update.** It is set membership: a
 grant is either present or not. Granting and revoking are the only two
 states, and they are the two operations.
+
+### 11.2 The dashboard
+
+The dashboard is the page that grew out of the unmet-demand list. It is
+one route, `/dashboard`, and its panels describe the knowledge base:
+what has been written, whether the searches are landing, whether the
+fixes hold up, what people read, and where the gaps are.
+
+**A curator sees all of it and a reader sees the part their grants
+reach.** The aggregates are scoped, so the same panels answer both
+questions, and the heading says which of the two the reader is looking
+at.
+
+**The work queue keeps a page of its own.** The unmet-demand list is a
+list a person works through, and it is not the same thing as a page of
+measurements: it stays at `/unmet`, and the dashboard does not carry it.
+The two read from the same table and the same rules, and they answer
+different questions.
+
+**The dashboard is the front door.** `/` is the dashboard, so a reader
+who signs in lands on it, and so does a reader who opens the app's
+address. Search moved to `/search`: it is the thing a reader reaches for
+once they know what they are looking for, and the `/` key takes them
+there from anywhere. The old `/dashboard` address is a redirect rather
+than a dead end.
+
+**The contributors list counts the published articles, by the
+publisher, over the window.** An article that was published and then
+marked as out of date still counts, because the person who published it
+put it into circulation, and a draft does not count because nobody has
+seen it yet. The person counted is the one the article says published
+it, which is not always the one who wrote it: an editor may publish
+somebody else's draft.
+
+The list follows the same window and the same bucket as the series,
+and the counts of each person line up with the buckets of that window,
+so the panel answers who published the most and when they did it.
+
+**Every figure carries the read rules.** The aggregates are written as
+raw SQL and the rules are in the statement rather than in a policy,
+because a connection that bypasses the policies - a superuser, or a
+role with `BYPASSRLS` - would otherwise hand a signed-in developer the
+counts of articles they may not read. The articles are scoped by
+`articleScopeSql` and the secret clause; the searches are scoped by the
+rule the unmet-demand query already states, which is that an
+administrator sees every row and everybody else sees their own, because
+a raw query is usually a stack trace.
+
+**An editor is not an administrator.** The rule that lets an
+administrator read other people's searches is a rule about raw text and
+it is not widened to a second role without a reason. An editor sees
+every article and their own searches, and the response says which of
+the two it is.
+
+**A window travels with every number.** "14 articles written" is a fact
+about a fortnight and not about the knowledge base, so the window is a
+parameter of the route and a field of the response. The bucket is
+derived from the window when the caller does not name one: days for a
+window of days, months for a window of a year.
+
+**A bucket with nothing in it is a bucket with a zero in it.** The
+series are built from the window rather than from the rows that happen
+to be in it, so a day with no searches is a day marked zero and not a
+day that is missing.
+
+**The chart says where the data stops.** The search rows are swept on
+a retention window of ninety days, so a twelve month series has no
+searches in its earlier part. The response carries the moment the
+search data begins, and the line is broken there rather than drawn
+across the months before it: a line of zeroes would read as nobody
+searching.
+
+**The charts are hand-rolled SVG.** There is no chart library, and the
+series colours are four steps chosen against the card surface and
+checked for colour separation in both themes. Every chart ships a table
+view, because three of the four colours sit below three-to-one against
+white and the meaning may not rest on the colour alone.
 
 ---
 

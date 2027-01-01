@@ -14,6 +14,16 @@
  * what the article was verified against.
  */
 
+/**
+ * How long an article may go untouched before it is called stale.
+ *
+ * A year and a half. It is the age at which the hint appears on the
+ * article page, and the dashboard's "stale" list is built from the same
+ * number, so the two cannot disagree about which articles have been
+ * left alone too long.
+ */
+export const STALE_AFTER_DAYS = 540;
+
 /** The separator the value is stored with. */
 const STORED_SEPARATOR = ', ';
 

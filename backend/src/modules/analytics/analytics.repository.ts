@@ -125,10 +125,17 @@ export class AnalyticsRepository {
     return withUser(this.db, user.id, (tx) =>
       /**
        * The count is of the links that are live and point at an article
-       * that is live, and the filter is inside the aggregate rather than
-       * in the join, because a left join that filters in the `ON` clause
-       * is a different count from a left join that filters in a
-       * `WHERE`: the first keeps the tag, the second drops it.
+       * that is live and in circulation, and the filter is inside the
+       * aggregate rather than in the join, because a left join that
+       * filters in the `ON` clause is a different count from a left
+       * join that filters in a `WHERE`: the first keeps the tag, the
+       * second drops it.
+       *
+       * A draft and an archived article are not coverage. The
+       * knowledge base is what a reader can reach, and a draft is
+       * reachable by its author alone and an archived article by
+       * nobody. Counting them made a tag look covered when no reader
+       * could find anything under it.
        */
       tx.$queryRaw<
         Array<
@@ -140,7 +147,9 @@ export class AnalyticsRepository {
         SELECT
           tags.id, tags.slug, tags.display_name, tags.kind,
           count(article_tags.article_id) FILTER (
-            WHERE article_tags.deleted_at IS NULL AND articles.deleted_at IS NULL
+            WHERE article_tags.deleted_at IS NULL
+              AND articles.deleted_at IS NULL
+              AND articles.status IN ('published'::article_status, 'outdated'::article_status)
           )::int AS article_count
         FROM tags
         LEFT JOIN article_tags ON article_tags.tag_id = tags.id

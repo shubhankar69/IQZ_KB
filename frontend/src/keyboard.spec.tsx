@@ -115,7 +115,7 @@ function renderApp(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<SearchPage />} />
+            <Route path="/search" element={<SearchPage />} />
             <Route path="/articles/:slug" element={<ArticlePage />} />
           </Route>
         </Routes>
@@ -124,7 +124,7 @@ function renderApp(path: string) {
   );
 }
 
-async function renderSearch(path = '/?q=pool') {
+async function renderSearch(path = '/search?q=pool') {
   renderApp(path);
   await waitFor(() =>
     expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
@@ -206,7 +206,7 @@ describe('the keyboard', () => {
     });
 
     it('puts the cursor on the first result when a search is submitted', async () => {
-      renderApp('/');
+      renderApp('/search');
 
       const box = searchBox();
       fireEvent.change(box, { target: { value: 'pool' } });

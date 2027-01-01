@@ -62,7 +62,7 @@ export function EditorPage() {
         title="The article could not be loaded"
         description={errorMessage(existing.error)}
         action={
-          <Link to="/">
+          <Link to="/search">
             <Button>Back to search</Button>
           </Link>
         }

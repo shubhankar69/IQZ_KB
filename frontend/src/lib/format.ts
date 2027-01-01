@@ -101,3 +101,75 @@ export function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
 
   return groups;
 }
+
+/**
+ * A share, as a percentage.
+ *
+ * The value it takes is a share between zero and one, because that is
+ * how a rate is stored: "82%" rather than "0.82".
+ */
+export function formatPercent(value: number, digits = 0): string {
+  if (!Number.isFinite(value)) return '0%';
+
+  return `${(value * 100).toFixed(digits)}%`;
+}
+
+/**
+ * The label of a bucket, for an axis or a tooltip.
+ *
+ * A day is a day of the month and a month is a month of the year,
+ * because that is what a reader reads off an axis: "14" says which
+ * fortnight, "Nov" says which month.
+ */
+export function formatBucketLabel(at: string, bucket: 'day' | 'month'): string {
+  const date = new Date(at);
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  if (bucket === 'month') {
+    return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+  }
+
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/**
+ * The label of a bucket, with the year.
+ *
+ * The same as `formatBucketLabel` but never without the year, which
+ * is what a window that spans a year needs: a window of twelve months
+ * starts and ends in the same month, and "Jan 1" at both ends of it
+ * says nothing.
+ */
+export function formatBucketDate(at: string, bucket: 'day' | 'month'): string {
+  const date = new Date(at);
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  if (bucket === 'month') {
+    return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short' });
+  }
+
+  return formatDate(at);
+}
+
+/**
+ * A count, shortened.
+ *
+ * A chart's axis is marked in thousands once the numbers get there, and
+ * "1.2k" is easier to read on an axis than "1200". The number under a
+ * thousand is left alone: it is short enough already, and a rounded
+ * version of a small number is a wrong number.
+ */
+export function formatCompact(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  if (Math.abs(value) < 1000) return String(value);
+
+  if (Math.abs(value) < 1_000_000) {
+    const thousands = value / 1000;
+
+    return `${thousands.toFixed(Math.abs(thousands) < 10 ? 1 : 0)}k`;
+  }
+
+  return `${(value / 1_000_000).toFixed(1)}m`;
+}

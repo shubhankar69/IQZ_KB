@@ -882,7 +882,7 @@ import the same barrel, so the "this is server policy" boundary does not exist.
 | F-38 | `BrowseRepository.articles` uses `selectAll()`, pulling body text for 200 rows | `browse.repository.ts:112` | Open |
 | F-39 | The retention sweep rewrites every article row hourly even when nothing is purged | `search-retention.service.ts:70-92`, `migrations/024_search_work_bounds.js` | Open |
 | F-40 | A click is silently dropped when the reader's last search did not show the article | `search-analytics.repository.ts:102-133` | Open |
-| F-41 | The coverage dashboard counts deleted, draft and archived articles | `analytics.repository.ts:67-87` | Open |
+| F-41 | The coverage dashboard counts deleted, draft and archived articles | `analytics.repository.ts:67-87` | **Fixed** |
 | F-42 | `unmetDemand` returns an unbounded array per group | `analytics.repository.ts:52-54` | Open |
 | F-43 | The trigram arms fire on every query and inflate the matched set | `search-query.ts:162-163` | Open |
 | F-44 | The 60-second principal cache defeats the "takes effect at once" guarantee | `auth.service.ts:19, 74-102` | Open |

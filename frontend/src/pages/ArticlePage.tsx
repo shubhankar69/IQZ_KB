@@ -220,7 +220,7 @@ export function ArticlePage() {
           title="This link no longer works"
           description="The article cannot be opened through this share link any more. It may have been revoked, or the article may have been deleted."
           action={
-            <Link to="/">
+            <Link to="/search">
               <Button>Back to search</Button>
             </Link>
           }
@@ -233,7 +233,7 @@ export function ArticlePage() {
         title="The article could not be loaded"
         description={errorMessage(article.error)}
         action={
-          <Link to="/">
+          <Link to="/search">
             <Button>Back to search</Button>
           </Link>
         }
@@ -324,7 +324,7 @@ export function ArticlePage() {
           className="sticky top-0 z-10 -mx-4 mb-5 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-4 py-2 backdrop-blur lg:-mx-8 lg:px-8"
         >
           <Link
-            to="/"
+            to="/search"
             className="inline-flex items-center gap-1.5 text-2xs text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -459,7 +459,7 @@ export function ArticlePage() {
             {!shared && <RelatedArticles articles={related.data} />}
 
             <footer className="flex flex-wrap items-center gap-4 border-t border-border pt-4 text-xs">
-              <Link to="/" className="text-primary hover:underline">
+              <Link to="/search" className="text-primary hover:underline">
                 ← Back to search
               </Link>
               <span className="text-2xs text-muted-foreground">

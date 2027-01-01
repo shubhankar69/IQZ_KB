@@ -54,3 +54,24 @@ export function limitParam(value?: string, max?: number): number {
 export function offsetParam(value?: string): number {
   return clampOffset(numberParam(value));
 }
+
+/**
+ * A query parameter as a value from a closed set.
+ *
+ * `undefined` when there is no value, and `undefined` when the value is
+ * not one of the allowed ones: a caller that asks for something the
+ * system does not have is not to be given the nearest thing it does
+ * have. The controller decides what to do about that, and it refuses
+ * the request rather than answering a different question than the one
+ * that was asked.
+ */
+export function enumParam<T extends string>(
+  value: string | undefined,
+  allowed: readonly T[],
+): T | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+
+  const trimmed = value.trim().toLowerCase();
+
+  return allowed.find((entry) => entry === trimmed);
+}

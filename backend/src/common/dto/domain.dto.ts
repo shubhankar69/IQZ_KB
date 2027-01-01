@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ARTICLE_STATUSES,
+  DASHBOARD_BUCKETS,
+  DASHBOARD_RANGES,
   DATA_CLASSIFICATIONS,
   PROJECT_STATUSES,
   ROLES,
@@ -9,7 +11,9 @@ import {
   VERIFICATION_OUTCOMES,
   type AdminUser,
   type Article,
+  type ArticleHealthEntry,
   type ArticleRevision,
+  type ArticleStatus,
   type ArticleSummary,
   type Attachment,
   type AuditEntry,
@@ -23,6 +27,17 @@ import {
   type Comment,
   type CommentPage,
   type CoverageEntry,
+  type DashboardArticleHealth,
+  type DashboardBucket,
+  type DashboardContributor,
+  type DashboardContributors,
+  type DashboardRange,
+  type DashboardReadership,
+  type DashboardReadershipEntry,
+  type DashboardScope,
+  type DashboardSummary,
+  type DashboardTimeseries,
+  type DashboardTimeseriesPoint,
   type IgnoredTagSimilarity,
   type ProjectSummary,
   type RelatedArticle,
@@ -1029,6 +1044,273 @@ export class CoverageEntryDto implements CoverageEntry {
 
   @ApiProperty({ description: 'How many articles carry the tag.', example: 2 })
   articleCount!: number;
+}
+
+/**
+ * The counts of the articles.
+ */
+export class DashboardArticleCountsDto {
+  @ApiProperty({ description: 'The articles in circulation.', example: 128 })
+  published!: number;
+
+  @ApiProperty({ description: 'The articles marked as out of date.', example: 9 })
+  outdated!: number;
+
+  @ApiProperty({ description: 'The articles being written.', example: 12 })
+  drafts!: number;
+
+  @ApiProperty({ description: 'The articles that were withdrawn.', example: 3 })
+  archived!: number;
+
+  @ApiProperty({ description: 'The articles nobody has ever verified.', example: 41 })
+  neverVerified!: number;
+}
+
+export class DashboardPeriodCountsDto {
+  @ApiProperty({ description: 'The articles written in the period.', example: 14 })
+  articlesCreated!: number;
+
+  @ApiProperty({ description: 'The articles published in the period.', example: 11 })
+  articlesPublished!: number;
+
+  @ApiProperty({ description: 'The searches made in the period.', example: 220 })
+  searches!: number;
+
+  @ApiProperty({ description: 'The searches that found nothing.', example: 37 })
+  zeroResultSearches!: number;
+
+  @ApiProperty({ description: 'The articles read in the period.', example: 480 })
+  views!: number;
+}
+
+export class DashboardVerificationCountsDto {
+  @ApiProperty({ description: 'The verdicts that said the fix worked.', example: 60 })
+  worked!: number;
+
+  @ApiProperty({ description: 'The verdicts that said it did not.', example: 8 })
+  didNotWork!: number;
+
+  @ApiProperty({ description: 'The verdicts that said it was a different cause.', example: 5 })
+  differentCause!: number;
+
+  @ApiProperty({
+    description: 'The share of verdicts that said the fix worked. Zero to one.',
+    example: 0.82,
+  })
+  rate!: number;
+}
+
+/**
+ * One person in the contributors list.
+ */
+export class DashboardContributorDto implements DashboardContributor {
+  @ApiProperty({ description: 'The person\'s id.', format: 'uuid', example: UUID_EXAMPLE })
+  id!: string;
+
+  @ApiProperty({ description: 'The person\'s name.', example: 'Ada Lovelace' })
+  displayName!: string;
+
+  @ApiProperty({ description: 'The articles they published in the window.', example: 42 })
+  publishedCount!: number;
+
+  @ApiProperty({
+    description:
+      'The articles they published in each bucket of the window, in the ' +
+      'order of the buckets of the response.',
+    type: [Number],
+    example: [1, 0, 2, 1],
+  })
+  counts!: number[];
+}
+
+/**
+ * The contributors list, over a window.
+ */
+export class DashboardContributorsDto implements DashboardContributors {
+  @ApiProperty({ description: 'The window the count is measured over.', enum: DASHBOARD_RANGES, example: '30d' })
+  range!: DashboardRange;
+
+  @ApiProperty({ description: 'How wide one bucket is.', enum: DASHBOARD_BUCKETS, example: 'day' })
+  bucket!: DashboardBucket;
+
+  @ApiProperty({ description: 'The first moment of the window.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  from!: string;
+
+  @ApiProperty({ description: 'The first moment after the window.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  to!: string;
+
+  @ApiProperty({ description: 'The buckets of the window, first to last.', type: [String] })
+  buckets!: string[];
+
+  @ApiProperty({ description: 'The people, most articles first.', type: [DashboardContributorDto] })
+  people!: DashboardContributor[];
+}
+
+/**
+ * The numbers at the top of the dashboard.
+ */
+export class DashboardSummaryDto implements DashboardSummary {
+  @ApiProperty({
+    description: 'The window the period counts are measured over.',
+    enum: DASHBOARD_RANGES,
+    example: '30d',
+  })
+  range!: DashboardRange;
+
+  @ApiProperty({
+    description:
+      'Whose activity the period counts cover. `all` is every row and ' +
+      '`own` is the caller\'s own rows.',
+    enum: ['all', 'own'],
+    example: 'all',
+  })
+  scope!: DashboardScope;
+
+  @ApiProperty({ description: 'The counts of the articles.', type: DashboardArticleCountsDto })
+  articles!: DashboardSummary['articles'];
+
+  @ApiProperty({ description: 'The counts of the period.', type: DashboardPeriodCountsDto })
+  period!: DashboardSummary['period'];
+
+  @ApiProperty({ description: 'The verdicts on the fixes.', type: DashboardVerificationCountsDto })
+  verification!: DashboardSummary['verification'];
+}
+
+/**
+ * One point of a dashboard series.
+ */
+export class DashboardTimeseriesPointDto implements DashboardTimeseriesPoint {
+  @ApiProperty({ description: 'The first moment of the bucket.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  at!: string;
+
+  @ApiProperty({ description: 'The articles written in the bucket.', example: 2 })
+  articlesCreated!: number;
+
+  @ApiProperty({ description: 'The articles published in the bucket.', example: 1 })
+  articlesPublished!: number;
+
+  @ApiProperty({ description: 'The searches made in the bucket.', example: 14 })
+  searches!: number;
+
+  @ApiProperty({ description: 'The searches that found nothing in the bucket.', example: 3 })
+  zeroResultSearches!: number;
+
+  @ApiProperty({ description: 'The articles read in the bucket.', example: 26 })
+  views!: number;
+}
+
+/**
+ * A series of points, one per bucket.
+ */
+export class DashboardTimeseriesDto implements DashboardTimeseries {
+  @ApiProperty({ description: 'The window the series covers.', enum: DASHBOARD_RANGES, example: '30d' })
+  range!: DashboardRange;
+
+  @ApiProperty({ description: 'How wide one bucket is.', enum: DASHBOARD_BUCKETS, example: 'day' })
+  bucket!: DashboardBucket;
+
+  @ApiProperty({ description: 'The first moment of the window.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  from!: string;
+
+  @ApiProperty({ description: 'The first moment after the window.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  to!: string;
+
+  @ApiProperty({
+    description:
+      'The first moment the search data covers. The search rows are ' +
+      'swept on a retention window, so a longer window has no searches ' +
+      'in its earlier part.',
+    format: 'date-time',
+    example: DATE_TIME_EXAMPLE,
+  })
+  searchWindowFrom!: string;
+
+  @ApiProperty({ description: 'The points, first to last.', type: [DashboardTimeseriesPointDto] })
+  points!: DashboardTimeseriesPoint[];
+}
+
+/**
+ * One article in the readership list.
+ */
+export class DashboardReadershipEntryDto implements DashboardReadershipEntry {
+  @ApiProperty({ description: 'The article\'s slug.', example: 'hikari-pool-exhausted' })
+  slug!: string;
+
+  @ApiProperty({ description: 'The article\'s title.', example: 'Connection pool exhausted' })
+  title!: string;
+
+  @ApiProperty({ description: 'How many times it has been read.', example: 92 })
+  views!: number;
+
+  @ApiProperty({
+    description:
+      'The share of verdicts that said the fix worked. Null when nobody ' +
+      'has verified it.',
+    nullable: true,
+    type: Number,
+    example: 0.8,
+  })
+  verificationRate!: number | null;
+
+  @ApiProperty({ description: 'When it was last changed.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  updatedAt!: string;
+}
+
+/**
+ * The articles people read.
+ */
+export class DashboardReadershipDto implements DashboardReadership {
+  @ApiProperty({ description: 'The reads across the articles in circulation.', example: 480 })
+  totalViews!: number;
+
+  @ApiProperty({ description: 'The articles, most read first.', type: [DashboardReadershipEntryDto] })
+  articles!: DashboardReadershipEntry[];
+}
+
+/**
+ * One article that needs somebody to look at it.
+ */
+export class ArticleHealthEntryDto implements ArticleHealthEntry {
+  @ApiProperty({ description: 'The article\'s slug.', example: 'hikari-pool-exhausted' })
+  slug!: string;
+
+  @ApiProperty({ description: 'The article\'s title.', example: 'Connection pool exhausted' })
+  title!: string;
+
+  @ApiProperty({ description: 'The article\'s status.', enum: ARTICLE_STATUSES, example: 'outdated' })
+  status!: ArticleStatus;
+
+  @ApiProperty({ description: 'When it was last changed.', format: 'date-time', example: DATE_TIME_EXAMPLE })
+  updatedAt!: string;
+
+  @ApiProperty({ description: 'How many times it has been read.', example: 92 })
+  views!: number;
+
+  @ApiProperty({ description: 'How many days ago it was last changed.', example: 620 })
+  daysSinceUpdate!: number;
+}
+
+/**
+ * The three lists of articles that need attention.
+ */
+export class DashboardArticleHealthDto implements DashboardArticleHealth {
+  @ApiProperty({
+    description: 'The articles that have been marked as out of date.',
+    type: [ArticleHealthEntryDto],
+  })
+  outdated!: ArticleHealthEntry[];
+
+  @ApiProperty({
+    description: 'The articles nobody has touched for a long time.',
+    type: [ArticleHealthEntryDto],
+  })
+  stale!: ArticleHealthEntry[];
+
+  @ApiProperty({
+    description: 'The articles nobody has verified.',
+    type: [ArticleHealthEntryDto],
+  })
+  neverVerified!: ArticleHealthEntry[];
 }
 
 /* -------------------------------------------------------------------------

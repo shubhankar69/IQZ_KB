@@ -124,6 +124,96 @@ vi.mock('./lib/api', () => ({
     mySearches: vi.fn(async () => [
       { id: 's1', rawQuery: 'pool', resultCount: 1, createdAt: '2026-01-01T00:00:00Z' },
     ]),
+    summary: vi.fn(async () => ({
+      range: '30d',
+      /**
+       * The scope follows the role, the way the API decides it: an
+       * administrator sees every row and everybody else sees their
+       * own.
+       */
+      scope: session.role === 'admin' ? 'all' : 'own',
+      articles: {
+        published: 128,
+        outdated: 9,
+        drafts: 12,
+        archived: 3,
+        neverVerified: 41,
+      },
+      period: {
+        articlesCreated: 14,
+        articlesPublished: 11,
+        searches: 220,
+        zeroResultSearches: 37,
+        views: 480,
+      },
+      verification: { worked: 60, didNotWork: 8, differentCause: 5, rate: 0.82 },
+    })),
+    timeseries: vi.fn(async () => ({
+      range: '30d',
+      bucket: 'day',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-31T00:00:00Z',
+      searchWindowFrom: '2026-01-01T00:00:00Z',
+      points: [
+        {
+          at: '2026-01-01T00:00:00Z',
+          articlesCreated: 2,
+          articlesPublished: 1,
+          searches: 14,
+          zeroResultSearches: 3,
+          views: 26,
+        },
+      ],
+    })),
+    contributors: vi.fn(async () => ({
+      range: '30d',
+      bucket: 'day',
+      from: '2026-01-01T00:00:00Z',
+      to: '2026-01-31T00:00:00Z',
+      buckets: ['2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'],
+      people: [
+        {
+          id: 'u2',
+          displayName: 'Grace Hopper',
+          publishedCount: 12,
+          counts: [7, 5],
+        },
+      ],
+    })),
+    readership: vi.fn(async () => ({
+      totalViews: 480,
+      articles: [
+        {
+          slug: 'pool-exhausted',
+          title: 'Connection pool exhausted under load',
+          views: 92,
+          verificationRate: 0.8,
+          updatedAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    })),
+    articleHealth: vi.fn(async () => ({
+      outdated: [
+        {
+          slug: 'pool-exhausted',
+          title: 'Connection pool exhausted under load',
+          status: 'outdated',
+          updatedAt: '2024-01-01T00:00:00Z',
+          views: 92,
+          daysSinceUpdate: 730,
+        },
+      ],
+      stale: [],
+      neverVerified: [],
+    })),
+    coverage: vi.fn(async () => [
+      {
+        tagSlug: 'hikari',
+        tagName: 'HikariCP',
+        kind: 'technology',
+        articleCount: 2,
+      },
+    ]),
     tags: vi.fn(async () => article.tags),
     detectTags: vi.fn(async () => []),
     duplicateCheck: vi.fn(async () => []),
@@ -258,6 +348,7 @@ vi.mock('./lib/auth', () => ({
 import { LoginPage } from './pages/LoginPage';
 import { SearchPage } from './pages/SearchPage';
 import { BrowsePage } from './pages/BrowsePage';
+import { DashboardPage } from './pages/DashboardPage';
 import { UnmetDemandPage } from './pages/UnmetDemandPage';
 import { ArticlePage } from './pages/ArticlePage';
 import { EditorPage } from './pages/EditorPage';
@@ -279,6 +370,8 @@ function renderRoute(ui: React.ReactNode, path = '/') {
           <Route path="/articles/:slug" element={ui} />
           <Route path="/articles/:slug/edit" element={ui} />
           <Route path="/browse" element={ui} />
+          <Route path="/search" element={ui} />
+          <Route path="/dashboard" element={ui} />
           <Route path="/unmet" element={ui} />
           <Route path="/admin" element={ui} />
           <Route path="/new" element={ui} />
@@ -319,6 +412,7 @@ describe('shell smoke test', () => {
     renderRoute(<Layout />);
     expect(screen.getByText('Workspace')).toBeTruthy();
     expect(screen.getByText('Contribute')).toBeTruthy();
+    expect(screen.getByText('Dashboard')).toBeTruthy();
     expect(screen.getByText('Unmet demand')).toBeTruthy();
     expect(screen.getByText('Ada Lovelace')).toBeTruthy();
   });
@@ -344,6 +438,7 @@ describe('shell smoke test', () => {
       // The places they read are still there.
       expect(screen.getByText('Workspace')).toBeTruthy();
       expect(screen.getByText('Search')).toBeTruthy();
+      expect(screen.getByText('Dashboard')).toBeTruthy();
       expect(screen.getByText('Unmet demand')).toBeTruthy();
     } finally {
       session.role = 'admin';
@@ -351,7 +446,7 @@ describe('shell smoke test', () => {
   });
 
   it('renders the search page with results', async () => {
-    renderRoute(<SearchPage />, '/');
+    renderRoute(<SearchPage />, '/search');
     await waitFor(() => expect(screen.getByText('Acme')).toBeTruthy());
   });
 
@@ -361,7 +456,7 @@ describe('shell smoke test', () => {
     it('narrows a search to the outdated articles', async () => {
       search.mockClear();
 
-      renderRoute(<SearchPage />, '/?q=pool');
+      renderRoute(<SearchPage />, '/search?q=pool');
       await waitFor(() =>
         expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
       );
@@ -381,7 +476,7 @@ describe('shell smoke test', () => {
 
       // A filter on its own is enough to search: the page lists the
       // outdated articles rather than showing the client list.
-      renderRoute(<SearchPage />, '/?status=outdated');
+      renderRoute(<SearchPage />, '/search?status=outdated');
 
       await waitFor(() =>
         expect(search).toHaveBeenCalledWith(
@@ -394,7 +489,7 @@ describe('shell smoke test', () => {
     it('goes back to every article', async () => {
       search.mockClear();
 
-      renderRoute(<SearchPage />, '/?q=pool&status=outdated');
+      renderRoute(<SearchPage />, '/search?q=pool&status=outdated');
       await waitFor(() =>
         expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
       );
@@ -459,7 +554,7 @@ describe('shell smoke test', () => {
       try {
         renderRoute(
           <SearchPage />,
-          '/?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
+          '/search?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
         );
 
         await waitFor(() =>
@@ -486,7 +581,7 @@ describe('shell smoke test', () => {
       try {
         renderRoute(
           <SearchPage />,
-          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
+          '/search?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
         );
 
         await waitFor(() =>
@@ -517,7 +612,7 @@ describe('shell smoke test', () => {
       search.mockClear();
 
       try {
-        renderRoute(<SearchPage />, '/?q=pool&clientId=c1&tags=hikari&status=outdated');
+        renderRoute(<SearchPage />, '/search?q=pool&clientId=c1&tags=hikari&status=outdated');
 
         await waitFor(() =>
           expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
@@ -557,7 +652,7 @@ describe('shell smoke test', () => {
       try {
         renderRoute(
           <SearchPage />,
-          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
+          '/search?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
         );
 
         await waitFor(() =>
@@ -589,7 +684,7 @@ describe('shell smoke test', () => {
       try {
         renderRoute(
           <SearchPage />,
-          '/?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
+          '/search?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
         );
 
         await waitFor(() =>
@@ -631,7 +726,7 @@ describe('shell smoke test', () => {
       try {
         renderRoute(
           <SearchPage />,
-          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal&tags=hikari',
+          '/search?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal&tags=hikari',
         );
 
         await waitFor(() =>
@@ -658,7 +753,7 @@ describe('shell smoke test', () => {
 
   describe('what a reader can do with a result', () => {
     const openSearch = async () => {
-      renderRoute(<SearchPage />, '/?q=pool');
+      renderRoute(<SearchPage />, '/search?q=pool');
       await waitFor(() =>
         expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
       );
@@ -978,6 +1073,65 @@ describe('shell smoke test', () => {
       browseArticles.mockImplementation(original as never);
       originalTree.mockImplementation(originalTreeImpl as never);
     }
+  });
+
+  it('renders the dashboard', async () => {
+    renderRoute(<DashboardPage />, '/dashboard');
+    await waitFor(() => expect(screen.getByText('The knowledge base')).toBeTruthy());
+    expect(screen.getByText('Articles written')).toBeTruthy();
+  });
+
+  /**
+   * The work queue is a list a person works through, and it wants a
+   * page of its own. It is not on the dashboard.
+   */
+  it('keeps the work queue off the dashboard', async () => {
+    renderRoute(<DashboardPage />, '/dashboard');
+    await waitFor(() => expect(screen.getByText('The knowledge base')).toBeTruthy());
+
+    expect(screen.queryByText('Searched but not found')).toBeNull();
+    expect(screen.queryByText('Your failing searches')).toBeNull();
+  });
+
+  /**
+   * The panels describe the corpus, and a reader sees the part of it
+   * their grants reach. The heading says which of the two they are
+   * looking at.
+   */
+  it('shows a reader the knowledge base they can see', async () => {
+    session.role = 'developer';
+
+    try {
+      renderRoute(<DashboardPage />, '/dashboard');
+      await waitFor(() =>
+        expect(screen.getByText('The knowledge base you can see')).toBeTruthy(),
+      );
+
+      expect(screen.queryByText('The knowledge base')).toBeNull();
+      expect(screen.getByText('Articles written')).toBeTruthy();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
+  /**
+   * Who put the most articles into circulation, over the window.
+   */
+  it('lists the people who published the most articles', async () => {
+    renderRoute(<DashboardPage />, '/dashboard');
+    await waitFor(() => expect(screen.getByText('Top contributors')).toBeTruthy());
+    await waitFor(() => expect(screen.getAllByText('Grace Hopper').length).toBeGreaterThan(0));
+    expect(screen.getAllByText('12').length).toBeGreaterThan(0);
+  });
+
+  /**
+   * The list is over the window the reader chose, so it is asked for
+   * with the same window the charts are asked for.
+   */
+  it('asks for the contributors over the chosen window', async () => {
+    renderRoute(<DashboardPage />, '/dashboard');
+
+    await waitFor(() => expect(api.contributors).toHaveBeenCalledWith('30d', 'day'));
   });
 
   it('renders the unmet demand page', async () => {
@@ -1389,7 +1543,7 @@ describe('shell smoke test', () => {
       expect(screen.queryByText('Exit reading mode')).toBeNull();
 
       // Search is not an article.
-      renderRoute(<SearchPage />, '/');
+      renderRoute(<SearchPage />, '/search');
       await waitFor(() => expect(screen.getByText('Start with what you know')).toBeTruthy());
       expect(screen.queryByText('Exit reading mode')).toBeNull();
     });

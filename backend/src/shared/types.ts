@@ -484,6 +484,218 @@ export interface CoverageEntry {
   articleCount: number;
 }
 
+/**
+ * How wide the window a dashboard figure is measured over.
+ *
+ * A dashboard says a number, and a number without a window is not a
+ * number: "14 articles written" is a fact about a fortnight and not
+ * about the knowledge base. So the window travels with the number.
+ */
+export type DashboardRange = '30d' | '90d' | '12m';
+
+/**
+ * The windows a dashboard may be measured over.
+ *
+ * The list, so that a controller can refuse a value that is not one of
+ * them and a client can be built against the same list.
+ */
+export const DASHBOARD_RANGES = ['30d', '90d', '12m'] as const;
+
+/**
+ * How wide one point of a dashboard series is.
+ *
+ * A day is the finest the data is kept at, and a month is the coarsest
+ * that still says something. The bucket is derived from the range when
+ * the caller does not name one.
+ */
+export type DashboardBucket = 'day' | 'month';
+
+/**
+ * How wide one point of a dashboard series may be.
+ */
+export const DASHBOARD_BUCKETS = ['day', 'month'] as const;
+
+/**
+ * Whose numbers these are.
+ *
+ * `all` is the whole knowledge base and it is what a curator sees.
+ * `own` is the caller's own activity and it is what everybody else
+ * sees, because the aggregate a developer may read is the one over
+ * their own rows.
+ */
+export type DashboardScope = 'all' | 'own';
+
+/**
+ * The numbers at the top of the dashboard.
+ *
+ * The counts of the articles are of the whole base and are scoped by
+ * what the caller may read; the counts of the period are of what
+ * happened in it.
+ */
+export interface DashboardSummary {
+  /** The window the period counts are measured over. */
+  range: DashboardRange;
+  /** Whose activity the period counts cover. */
+  scope: DashboardScope;
+  articles: {
+    published: number;
+    outdated: number;
+    drafts: number;
+    archived: number;
+    /** Published or outdated articles nobody has ever verified. */
+    neverVerified: number;
+  };
+  period: {
+    articlesCreated: number;
+    articlesPublished: number;
+    searches: number;
+    zeroResultSearches: number;
+    views: number;
+  };
+  verification: {
+    worked: number;
+    didNotWork: number;
+    differentCause: number;
+    /** The share of verdicts that say the fix worked. Zero to one. */
+    rate: number;
+  };
+}
+
+/**
+ * One point of a dashboard series.
+ *
+ * A point is a bucket of time and the counts inside it. The counts are
+ * of different things and they are on one row because they are read
+ * together: the articles written in a week beside the searches that
+ * week made is the pair that says whether the work is landing.
+ */
+export interface DashboardTimeseriesPoint {
+  /** The first moment of the bucket. */
+  at: string;
+  articlesCreated: number;
+  articlesPublished: number;
+  searches: number;
+  zeroResultSearches: number;
+  views: number;
+}
+
+export interface DashboardTimeseries {
+  range: DashboardRange;
+  bucket: DashboardBucket;
+  /** The first moment of the whole window. */
+  from: string;
+  /** The first moment after the window. */
+  to: string;
+  /**
+   * The first moment the search data covers.
+   *
+   * The search rows are swept on a retention window, so a window
+   * longer than that window has no searches in its earlier part. The
+   * chart draws what is there and says where the data stops, rather
+   * than drawing a line of zeroes that reads as nobody searching.
+   */
+  searchWindowFrom: string;
+  points: DashboardTimeseriesPoint[];
+}
+
+/**
+ * One person in the contributors list.
+ *
+ * The person who published the articles, not the person who wrote
+ * them: an editor who publishes somebody else's draft is the one the
+ * article says was published by, and the list is about who put the
+ * articles into circulation.
+ */
+export interface DashboardContributor {
+  id: string;
+  displayName: string;
+  /** The articles they published in the window. */
+  publishedCount: number;
+  /**
+   * The articles they published in each bucket of the window.
+   *
+   * The counts line up with the buckets of the response, one for one,
+   * so the two are read together. A bucket they published nothing in
+   * is a zero and not a gap in the list.
+   */
+  counts: number[];
+}
+
+/**
+ * The contributors list, over a window.
+ */
+export interface DashboardContributors {
+  range: DashboardRange;
+  bucket: DashboardBucket;
+  /** The first moment of the window. */
+  from: string;
+  /** The first moment after the window. */
+  to: string;
+  /** The buckets of the window, first to last. */
+  buckets: string[];
+  /** The people, most articles first. */
+  people: DashboardContributor[];
+}
+
+/**
+ * How the fixes are holding up.
+ */
+export interface DashboardVerifications {
+  total: number;
+  worked: number;
+  didNotWork: number;
+  differentCause: number;
+  /** The share of verdicts that say the fix worked. Zero to one. */
+  rate: number;
+  /** Published articles that nobody has verified. */
+  unverifiedArticles: number;
+}
+
+/**
+ * One article in the readership list.
+ */
+export interface DashboardReadershipEntry {
+  slug: string;
+  title: string;
+  views: number;
+  /** The share of verdicts that said the fix worked. Null when nobody said. */
+  verificationRate: number | null;
+  updatedAt: string;
+}
+
+export interface DashboardReadership {
+  totalViews: number;
+  articles: DashboardReadershipEntry[];
+}
+
+/**
+ * One article that needs somebody to look at it.
+ */
+export interface ArticleHealthEntry {
+  slug: string;
+  title: string;
+  status: ArticleStatus;
+  updatedAt: string;
+  views: number;
+  /** How many days ago the article was last changed. */
+  daysSinceUpdate: number;
+}
+
+/**
+ * The three lists of articles that need attention.
+ *
+ * They are separate lists rather than one ranked list because they are
+ * three different jobs: an article marked outdated says so, an article
+ * nobody has touched for a year is probably out of date without anybody
+ * knowing, and an article nobody has verified has a fix nobody has
+ * tried.
+ */
+export interface DashboardArticleHealth {
+  outdated: ArticleHealthEntry[];
+  stale: ArticleHealthEntry[];
+  neverVerified: ArticleHealthEntry[];
+}
+
 /** -------------------------------------------------------------------------
  * Administration
  * ---------------------------------------------------------------------- */

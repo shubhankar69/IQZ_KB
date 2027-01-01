@@ -602,6 +602,18 @@ CREATE INDEX search_queries_unmet_idx    ON search_queries (normalized_query, cr
   WHERE result_count = 0;
 ```
 
+### The dashboard's series
+
+The dashboard groups rows by the moment they happened, so those columns
+carry indexes of their own.
+
+```sql
+CREATE INDEX articles_created_at_idx         ON articles (created_at);
+CREATE INDEX articles_published_at_idx       ON articles (published_at);
+CREATE INDEX verifications_created_at_idx    ON verifications (created_at);
+CREATE INDEX article_views_created_at_idx    ON article_views (created_at);
+```
+
 ---
 
 ## Access control

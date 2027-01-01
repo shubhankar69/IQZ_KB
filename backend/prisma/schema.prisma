@@ -161,6 +161,7 @@ model article_views {
 
   @@unique([article_id, user_id, viewed_hour], map: "article_views_once_an_hour")
   @@index([article_id], map: "article_views_article")
+  @@index([created_at], map: "article_views_created_at_idx")
 }
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
@@ -228,6 +229,8 @@ model articles {
   @@index([project_id], map: "articles_published_project_idx", where: raw("(status = 'published'::article_status)"))
   @@index([status], map: "articles_status_index")
   @@index([status, updated_at(sort: Desc)], map: "articles_status_updated_idx")
+  @@index([created_at], map: "articles_created_at_idx")
+  @@index([published_at], map: "articles_published_at_idx")
   @@index([title(ops: raw("gin_trgm_ops"))], map: "articles_title_trgm_idx", type: Gin)
 }
 
@@ -572,6 +575,7 @@ model verifications {
   users_verifications_created_byTousers users                @relation("verifications_created_byTousers", fields: [created_by], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "verifications_user_id_foreign")
 
   @@unique([article_id, created_by], map: "verifications_article_id_created_by_unique")
+  @@index([created_at], map: "verifications_created_at_idx")
 }
 
 enum article_status {
