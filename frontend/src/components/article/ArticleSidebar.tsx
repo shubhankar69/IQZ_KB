@@ -54,6 +54,29 @@ export function ArticleSidebar({
    */
   const isDraft = article.status === 'draft';
 
+  /**
+   * What the classification means, and what is on the record.
+   *
+   * The two are not the same for every classification. A
+   * `client_confidential` article is a handling label: its excerpt is
+   * redacted in the lists, and the article is readable in full by
+   * anybody who may see it. A `secret` one is an access control as
+   * well, and saying otherwise would tell a reader that a secret is
+   * only a label when the article is in fact closed to them: the body
+   * is withheld until it is revealed, and the article turns up in the
+   * search results and the lists for a curator and its author only.
+   */
+  const handling =
+    article.classification === 'secret'
+      ? 'Secret classification is an access control as well as a handling label. ' +
+        'The body is withheld until the reader reveals it, and the article turns up ' +
+        'in the search results and the lists for a curator and its author only. ' +
+        'The reveal, and every search run against this knowledge base, is recorded ' +
+        'in the audit log.'
+      : 'Classification is a handling label, not an access control: the article is ' +
+        'readable by anybody who may see it. Every search run against this knowledge ' +
+        'base is recorded in the audit log.';
+
   return (
     <>
       <CardShell title="Details">
@@ -145,10 +168,7 @@ export function ArticleSidebar({
 
       <div className="rounded-card border border-border bg-surface px-3 py-2.5">
         <h2 className="micro-label mb-1.5">Handling</h2>
-        <p className="text-2xs leading-relaxed text-muted-foreground">
-          Classification is a handling label, not an access control. Revealing a classified article,
-          and every search run against this knowledge base, is recorded in the audit log.
-        </p>
+        <p className="text-2xs leading-relaxed text-muted-foreground">{handling}</p>
       </div>
     </>
   );

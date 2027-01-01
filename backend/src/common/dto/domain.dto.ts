@@ -421,7 +421,9 @@ export class ArticleSummaryDto implements ArticleSummary {
     description:
       'How sensitive the article is. A handling label rather than an ' +
       'audience: who may read the article is decided by its client and ' +
-      'the reader\'s grants.',
+      'the reader\'s grants. `secret` is the exception: its body is ' +
+      'withheld until it is revealed, and it turns up in the lists for a ' +
+      'curator and its author only.',
     enum: [...DATA_CLASSIFICATIONS],
     example: 'client_internal',
   })

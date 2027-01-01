@@ -48,7 +48,7 @@ IQZ KB is an internal developer knowledge base for IQZ. Developers working acros
 | Compute | Cloud Run (web + api + keycloak) |
 | Infra as code | Terraform (google provider) |
 | Publish workflow | **Direct publish**, no review queue |
-| Data isolation | Shared DB + role-based access. A developer reads the published articles of the clients they are granted; `client`/`project` decide that, and `classification` is a handling label |
+| Data isolation | Shared DB + role-based access. A developer reads the published articles of the clients they are granted; `client`/`project` decide that, and `classification` is a handling label, except for `secret`, which is an access control as well |
 | Artifacts | Inline code blocks + attached files |
 | Git integration | **Not included** |
 | AI | **Not included** in v1 |
