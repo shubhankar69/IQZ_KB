@@ -11,7 +11,7 @@ import { withUser } from '../../db/database';
 import { createStamp, deleteStamp, updateStamp } from '../../db/audit-columns';
 import { displayNames } from '../../db/display-names';
 import { articleScope, articleScopeSql } from '../../db/visibility';
-import { seesEverySecret, secretScopePredicate, secretScopeSql } from './secret-visibility';
+import { seesEverySecret, secretScopePredicate, secretScopeSql, noSecretScopeSql } from './secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 import type { ArticleListFilters } from './article.types';
 import type { RelatedCandidate, ArticleSummaryRow } from './article.types';
@@ -240,16 +240,19 @@ export class ArticleRepository {
       /**
        * The secret articles in the candidate set.
        *
-       * A related-article list is a place articles are discovered, so it
-       * carries the discovery rule: every secret article for a curator,
-       * their own for an author, and none of them for anybody else. The
-       * article the list is built around is excluded by its id, not by its
+       * A related-article list is a way into more of the knowledge base
+       * than the reader was shown, so it carries no secret article at
+       * all for anybody but a curator. The author exception the search
+       * and the duplicate check carry is not here: an author opens their
+       * own article by its address, and a title in a list of lookalikes
+       * is a discovery the link-free reader did not ask for. The article
+       * the list is built around is excluded by its id, not by its
        * classification, so an author looking at their own secret article
        * does not find it listed as related to itself.
        */
       const secretScope = seesEverySecret(user)
         ? Prisma.sql`true`
-        : secretScopeSql(user, 'a');
+        : noSecretScopeSql('a');
 
       return tx.$queryRaw<RelatedCandidate[]>`
         WITH p AS (

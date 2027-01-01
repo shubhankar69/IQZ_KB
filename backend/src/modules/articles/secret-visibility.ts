@@ -88,3 +88,24 @@ export function secretScopePredicate(user: AuthenticatedUser): Prisma.articlesWh
     OR: [{ classification: { not: 'secret' } }, { created_by: user.id }],
   };
 }
+
+/**
+ * The clause for a list that carries no secret article at all.
+ *
+ * The discovery rule above lets an author find their own secret
+ * article, which is what the search and the duplicate check need: they
+ * wrote it, and they have to be able to come back to it or to hear that
+ * it already exists.
+ *
+ * A related list is not that. It is a list of *other* articles, offered
+ * because they look like the one being read, and a secret article has
+ * no place in it for anybody but a curator: the list is a way into more
+ * of the knowledge base than the reader was shown, and a title is
+ * enough to make that worth refusing. The author opens their own
+ * article by its address.
+ */
+export function noSecretScopeSql(alias: keyof typeof ALIASES): Prisma.Sql {
+  const identifiers = ALIASES[alias];
+
+  return Prisma.sql`${Prisma.raw(identifiers.classification)} <> 'secret'`;
+}

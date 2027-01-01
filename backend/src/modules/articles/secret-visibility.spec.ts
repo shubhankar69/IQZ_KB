@@ -3,7 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import { canDiscoverSecret } from '../../shared';
 import { RecordingAdapterFactory } from '../../common/testing/prisma-recorder';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
-import { seesEverySecret, secretScopePredicate, secretScopeSql } from './secret-visibility';
+import { seesEverySecret, secretScopePredicate, secretScopeSql, noSecretScopeSql } from './secret-visibility';
 
 /**
  * The discovery rule, as it reaches the database.
@@ -104,5 +104,31 @@ describe('the secret scope', () => {
       /WHERE \("public"\."articles"\."classification" <> .* OR "public"\."articles"\."created_by" = \$2\)/,
     );
     expect(statement.parameters.slice(0, 2)).toEqual(['secret', READER]);
+  });
+});
+
+describe('the scope for a list that carries no secret', () => {
+  it('is the classification and nothing else', () => {
+    const { sql, values } = noSecretScopeSql('articles');
+
+    // There is no author to compare against and no reader's id in it:
+    // a secret article is out of the list for everybody who is not a
+    // curator, the author included.
+    expect(sql).toBe('"articles"."classification" <> \'secret\'');
+    expect(values).toEqual([]);
+  });
+
+  it('quotes the identifier it is given', () => {
+    const { sql } = noSecretScopeSql('a');
+
+    expect(sql).toContain('"a"."classification"');
+  });
+
+  it('refuses a secret article even to its author', () => {
+    const clause = noSecretScopeSql('articles').sql;
+
+    // The clause does not mention the author at all, so there is no
+    // half of it that lets the author's own article through.
+    expect(clause).not.toContain('"created_by"');
   });
 });

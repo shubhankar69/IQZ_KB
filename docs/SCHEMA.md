@@ -655,6 +655,13 @@ lists and searches unless the reader is their author or a curator. The two
 rules are applied together, with `AND` rather than by spreading one into the
 other, because each has an `OR` of its own.
 
+The related-article list is narrower still. It carries no `secret` article
+for anybody but a curator, the author included: the author exception is
+there so that an author can find what they wrote in a search, and a list
+of lookalikes is not that. The list is a way into more of the knowledge
+base than the reader was shown, and a title is enough to make that worth
+refusing.
+
 ### Helper functions
 
 All `SECURITY DEFINER`, owned by the migration role (a superuser). Executable
