@@ -410,6 +410,212 @@ describe('shell smoke test', () => {
     });
   });
 
+  /**
+   * The filters together.
+   *
+   * Each filter is a condition on the same set of articles, so the
+   * filters have to be able to sit next to each other: a reader who
+   * narrows by client, project, status, classification and tags at once
+   * has to get a search for all five, and not for the last one they
+   * touched.
+   *
+   * A filter that is dropped on the way is not a filter that does
+   * nothing: it is a filter that does something else, and the search
+   * answers with articles the reader did not ask for.
+   */
+  describe('the filters together', () => {
+    const search = api.search as unknown as ReturnType<typeof vi.fn>;
+
+    /**
+     * The facets, with a tag in them.
+     *
+     * The tags section is drawn from the facets, so a search with no tag
+     * facet has no tag to choose, and the combination cannot be tested.
+     */
+    function answerWithFacets() {
+      const original = search.getMockImplementation();
+
+      search.mockImplementation(async () => ({
+        query: 'pool',
+        kind: 'text',
+        detectedException: null,
+        results: [summary],
+        total: 1,
+        facets: {
+          tags: [{ slug: 'hikari', displayName: 'HikariCP', count: 1 }],
+          clients: [{ id: 'c1', name: 'Acme', count: 1 }],
+          projects: [{ id: 'p1', name: 'Core', count: 1 }],
+        },
+        tookMs: 7,
+      }));
+
+      return () => search.mockImplementation(original as never);
+    }
+
+    it('sends every filter that is in the URL', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(
+          <SearchPage />,
+          '/?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
+        );
+
+        await waitFor(() =>
+          expect(search).toHaveBeenCalledWith(
+            expect.objectContaining({
+              q: 'pool',
+              clientId: 'c1',
+              projectId: 'p1',
+              tags: ['hikari'],
+              status: 'outdated',
+              classification: 'client_internal',
+            }),
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    it('keeps the other filters when a tag is chosen', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(
+          <SearchPage />,
+          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
+        );
+
+        await waitFor(() =>
+          expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+        fireEvent.click(screen.getByRole('button', { name: /HikariCP/ }));
+
+        await waitFor(() =>
+          expect(search).toHaveBeenCalledWith(
+            expect.objectContaining({
+              clientId: 'c1',
+              projectId: 'p1',
+              status: 'outdated',
+              classification: 'client_internal',
+              tags: ['hikari'],
+            }),
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    it('keeps the other filters when a classification is chosen', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(<SearchPage />, '/?q=pool&clientId=c1&tags=hikari&status=outdated');
+
+        await waitFor(() =>
+          expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+        fireEvent.click(screen.getByLabelText('Internal'));
+
+        await waitFor(() =>
+          expect(search).toHaveBeenCalledWith(
+            expect.objectContaining({
+              clientId: 'c1',
+              tags: ['hikari'],
+              status: 'outdated',
+              classification: 'client_internal',
+            }),
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    /**
+     * A project belongs to a client.
+     *
+     * Choosing a client leaves the project, because the project that was
+     * chosen belongs to the client that was chosen before, and a client
+     * narrowed to a project of another client is a search that finds
+     * nothing. The other filters are untouched: they are about the
+     * articles, and the client is about which articles there are.
+     */
+    it('leaves the project when a client is chosen, and keeps the rest', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(
+          <SearchPage />,
+          '/?q=pool&clientId=c1&projectId=p1&status=outdated&classification=client_internal',
+        );
+
+        await waitFor(() =>
+          expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+        fireEvent.click(screen.getByLabelText(/All clients/));
+
+        await waitFor(() =>
+          expect(search).toHaveBeenCalledWith(
+            expect.objectContaining({
+              clientId: undefined,
+              projectId: undefined,
+              status: 'outdated',
+              classification: 'client_internal',
+            }),
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+
+    it('takes every filter away when all are cleared', async () => {
+      const restore = answerWithFacets();
+      search.mockClear();
+
+      try {
+        renderRoute(
+          <SearchPage />,
+          '/?q=pool&clientId=c1&projectId=p1&tags=hikari&status=outdated&classification=client_internal',
+        );
+
+        await waitFor(() =>
+          expect(screen.getByText('Connection pool exhausted under load')).toBeTruthy(),
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: /Filters/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+
+        await waitFor(() =>
+          expect(search).toHaveBeenCalledWith(
+            expect.objectContaining({
+              clientId: undefined,
+              projectId: undefined,
+              tags: [],
+              status: undefined,
+              classification: undefined,
+            }),
+          ),
+        );
+      } finally {
+        restore();
+      }
+    });
+  });
+
   describe('what a reader can do with a result', () => {
     const openSearch = async () => {
       renderRoute(<SearchPage />, '/?q=pool');
