@@ -783,6 +783,26 @@ describe('shell smoke test', () => {
     expect(writeText.mock.calls[0][0]).toContain('```java\nfix\n```');
   });
 
+  it('copies the error signature as it is', async () => {
+    const writeText = vi.fn(async (text: string) => text);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderRoute(<ArticlePage />, '/articles/pool-exhausted');
+    await waitFor(() => expect(screen.getByText('Did this fix work?')).toBeTruthy());
+
+    // The signature is a stack trace, not a document: it is copied raw,
+    // so it can be pasted into a search box and still match.
+    expect(screen.getByRole('heading', { name: 'Error signature' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy signature' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0][0]).toBe('java.sql.SQLException');
+  });
+
   it('renders the browse page', async () => {
     renderBrowse();
     await waitFor(() => expect(screen.getAllByText('Acme').length).toBeGreaterThan(0));

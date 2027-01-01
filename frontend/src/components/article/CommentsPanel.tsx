@@ -125,14 +125,14 @@ export function CommentsPanel({
           <ul className="space-y-3">
             {notes.map((entry) => (
               <li key={entry.id} className="border-l-2 border-border pl-3">
-                <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-2xs">
+                <div className="mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs">
                   <strong className="text-foreground">{entry.authorName}</strong>
                   <RelativeTime value={entry.createdAt} className="text-muted-foreground" />
                   <span className="text-muted-foreground">
                     · {VERIFICATION_OUTCOME_LABELS[entry.outcome]}
                   </span>
                 </div>
-                <p className="text-xs leading-relaxed text-foreground">
+                <p className="text-sm leading-relaxed text-foreground">
                   {entry.note || 'The note is withheld until the article is revealed.'}
                 </p>
               </li>
@@ -145,14 +145,14 @@ export function CommentsPanel({
         <ul className="space-y-3">
           {comments.map((entry) => (
             <li key={entry.id} className="border-l-2 border-border pl-3">
-              <div className="mb-1 flex items-baseline gap-2 text-2xs">
+              <div className="mb-1 flex items-baseline gap-2 text-xs">
                 <strong className="text-foreground">{entry.authorName}</strong>
                 <RelativeTime value={entry.createdAt} className="text-muted-foreground" />
                 {canDeleteComment(user?.role, user?.id, entry.userId) && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="ml-auto h-5 px-1.5 text-2xs text-muted-foreground hover:text-destructive"
+                    className="ml-auto h-5 px-1.5 text-xs text-muted-foreground hover:text-destructive"
                     disabled={removeComment.isPending}
                     onClick={() => removeComment.mutate(entry.id)}
                   >
@@ -161,7 +161,7 @@ export function CommentsPanel({
                 )}
               </div>
               {entry.contentRestricted ? (
-                <p className="text-xs text-muted-foreground italic">
+                <p className="text-sm text-muted-foreground italic">
                   The comment is withheld until the article is revealed.
                 </p>
               ) : (
@@ -173,7 +173,7 @@ export function CommentsPanel({
       )}
 
       {asking === null && comments && comments.length === 0 && (
-        <p className="text-xs text-muted-foreground italic">No comments yet.</p>
+        <p className="text-sm text-muted-foreground italic">No comments yet.</p>
       )}
 
       {/*
@@ -185,7 +185,7 @@ export function CommentsPanel({
        * omission visible rather than silent.
        */}
       {commentTotal !== undefined && commentTotal > (comments?.length ?? 0) && (
-        <p className="mt-2 text-2xs text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Showing the {comments?.length} most recent of {commentTotal} comments.
         </p>
       )}
@@ -213,6 +213,7 @@ export function CommentsPanel({
             placeholder={`What happened? This is required to record “${asking}”`}
             rows={3}
             aria-label="What happened"
+            className="text-sm"
           />
           <Button type="submit" size="sm" disabled={!comment.trim() || record.isPending}>
             Record &ldquo;{asking}&rdquo;
@@ -233,6 +234,7 @@ export function CommentsPanel({
             onChange={(event) => setComment(event.target.value)}
             placeholder="Add a note: did the fix apply cleanly? Did you hit a variation?"
             rows={3}
+            className="text-sm"
           />
           <Button type="submit" size="sm" disabled={!comment.trim() || addComment.isPending}>
             Comment
@@ -250,7 +252,7 @@ export function CommentsPanel({
        * it look as though it had been posted.
        */}
       {(addComment.isError || record.isError) && (
-        <p className="mt-2 text-2xs text-destructive">
+        <p className="mt-2 text-xs text-destructive">
           {errorMessage(addComment.error ?? record.error)}
         </p>
       )}
@@ -263,7 +265,7 @@ export function CommentsPanel({
        * did anything.
        */}
       {removeComment.isError && (
-        <p className="mt-2 text-2xs text-destructive">{errorMessage(removeComment.error)}</p>
+        <p className="mt-2 text-xs text-destructive">{errorMessage(removeComment.error)}</p>
       )}
     </Section>
   );

@@ -381,7 +381,7 @@ export function ArticlePage() {
         click away, and the reading-mode button is on the page.
       */}
       <div className={cn('grid gap-6', !reading && 'xl:grid-cols-[minmax(0,1fr)_288px]')}>
-        <article className="min-w-0">
+        <article className="article-body min-w-0">
           <ArticleHeader article={data} clientName={client} ageInDays={daysSince(data.updatedAt)} />
 
           {/*

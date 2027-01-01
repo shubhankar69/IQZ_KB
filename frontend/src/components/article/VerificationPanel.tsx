@@ -90,7 +90,11 @@ export function VerificationPanel({
             key={outcome.value}
             variant="outline"
             size="sm"
-            className={cn(outcome.className, mine === outcome.value && 'ring-2 ring-ring')}
+            className={cn(
+              'text-sm',
+              outcome.className,
+              mine === outcome.value && 'ring-2 ring-ring',
+            )}
             disabled={!canVerify || verify.isPending}
             onClick={() => choose(outcome.value)}
           >
@@ -100,7 +104,7 @@ export function VerificationPanel({
       </div>
 
       {pendingOutcome && (
-        <p className="mt-2 text-2xs text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground">
           Say what happened in the note below: it is required to record this.{' '}
           <button
             type="button"
@@ -113,7 +117,7 @@ export function VerificationPanel({
       )}
 
       {mine === null && (
-        <p className="mt-2 text-2xs text-muted-foreground">You have not verified this fix yet.</p>
+        <p className="mt-2 text-xs text-muted-foreground">You have not verified this fix yet.</p>
       )}
 
       {/**
@@ -125,7 +129,7 @@ export function VerificationPanel({
        * of knowing that nothing had been recorded.
        */}
       {verify.isError && (
-        <p className="mt-2 text-2xs text-destructive">{errorMessage(verify.error)}</p>
+        <p className="mt-2 text-xs text-destructive">{errorMessage(verify.error)}</p>
       )}
     </Section>
   );

@@ -5,6 +5,7 @@ import { Section } from '../ui/section';
 import { formatBytes } from '../../lib/format';
 import { AttachmentDownload } from './AttachmentDownload';
 import { CopyFixButton } from './CopyFixButton';
+import { CopySignatureButton } from './CopySignatureButton';
 
 /**
  * The article's body: the symptom, the cause, the fix, and the files.
@@ -18,31 +19,32 @@ export function ArticleBody({ article }: { article: Article }) {
     <>
       <Section title="Symptom">
         {article.symptom ? (
-          <p className="prose text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground">
+          <p className="prose leading-relaxed whitespace-pre-wrap text-foreground">
             {article.symptom}
           </p>
         ) : article.contentRestricted ? (
-          <p className="text-xs text-muted-foreground italic">
+          <p className="text-sm text-muted-foreground italic">
             Withheld. The article is classified as secret.
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground italic">No symptom recorded.</p>
-        )}
-        {article.errorSignature && (
-          <details className="mt-3 rounded-card border border-border bg-card px-3 py-2">
-            <summary className="cursor-pointer text-2xs text-muted-foreground">
-              Error signature
-            </summary>
-            <pre className="signature mt-2 overflow-x-auto font-mono text-2xs leading-relaxed">
-              <code>{article.errorSignature}</code>
-            </pre>
-          </details>
+          <p className="text-sm text-muted-foreground italic">No symptom recorded.</p>
         )}
       </Section>
 
+      {article.errorSignature && (
+        <Section
+          title="Error signature"
+          action={<CopySignatureButton signature={article.errorSignature} />}
+        >
+          <pre className="signature font-mono">
+            <code>{article.errorSignature}</code>
+          </pre>
+        </Section>
+      )}
+
       {article.rootCause && (
         <Section title="Root cause">
-          <p className="prose text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-foreground">
+          <p className="prose leading-relaxed whitespace-pre-wrap text-foreground">
             {article.rootCause}
           </p>
         </Section>
@@ -59,7 +61,7 @@ export function ArticleBody({ article }: { article: Article }) {
         {article.solutionMd ? (
           <Markdown content={article.solutionMd} />
         ) : (
-          <p className="text-xs text-muted-foreground italic">No fix recorded.</p>
+          <p className="text-sm text-muted-foreground italic">No fix recorded.</p>
         )}
       </Section>
 

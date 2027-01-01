@@ -443,6 +443,32 @@
   line-height: 1.55;
 }
 
+/**
+ * The error signature is a code block as well.
+ *
+ * It is read the same way and it sits in the same page, so it gets the
+ * same box. It has no syntax colours because it is a stack trace, not
+ * code, and highlighting it would invent a language it was never in.
+ */
+.signature {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  overflow-x: auto;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  /**
+   * A trace wraps rather than runs off the edge.
+   *
+   * The lines of a stack trace are long and the box is not, so a trace
+   * that scrolls sideways is a trace whose second half nobody reads.
+   */
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 /* Syntax colours, hand-rolled so they follow the palette above. */
 .hljs-keyword,
 .hljs-selector-tag,
@@ -541,6 +567,44 @@
 }
 
 /* ---------------------------------------------------------------------
+   The article body
+
+   The console is compact on purpose: a screen of labels and rows,
+   read at a glance. An article is not a console. It is a page of prose
+   that somebody reads to find an answer, and prose set at a console
+   size has to be read twice.
+
+   So the body of an article is set at the reading size: 15px for the
+   text, and a step below it for the code, because code is read line
+   by line rather than skimmed, and a line that is too long is a line
+   that is not read.
+
+   The scope is the article column, so the rest of the app keeps its
+   compact sizes. Reading mode sets its own, larger, sizes further
+   down, and those win because they come later.
+
+   The rules are for the screen only. The printout has sizes of its
+   own, set for a page of paper, and the paper is not the console.
+   --------------------------------------------------------------------- */
+
+@media screen {
+  .article-body .section-title {
+    font-size: 0.8125rem;
+  }
+
+  .article-body .prose,
+  .article-body .markdown {
+    font-size: 0.9375rem;
+    line-height: 1.7;
+  }
+
+  .article-body .markdown pre,
+  .article-body .signature {
+    font-size: 0.875rem;
+  }
+}
+
+/* ---------------------------------------------------------------------
    Reading mode
 
    An article is read, not administered: it is prose, code, and the
@@ -598,7 +662,7 @@
 }
 
 [data-reading="true"] .signature {
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
 }
 
 /* ---------------------------------------------------------------------
@@ -770,11 +834,10 @@
   }
 
   /* -------------------------------------------------------------------
-     The error signature
+     The disclosure marker
 
-     It is a folded box on screen, because a stack trace is long and
-     the reader usually does not want it. On paper there is nothing to
-     click, so it is open.
+     A summary is a folded box, not a list item, so the bullet goes
+     and only the browser's own triangle is left.
      ------------------------------------------------------------------- */
   details::details-content {
     content-visibility: visible;
