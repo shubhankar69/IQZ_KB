@@ -1,4 +1,10 @@
-import type { ClientSummary, ProjectSummary, SearchResponse } from '../shared';
+import type {
+  ClientSummary,
+  DataClassification,
+  ProjectSummary,
+  SearchResponse,
+} from '../shared';
+import { CLASSIFICATION_SHORT_LABELS } from '../shared';
 import { projectsForClient } from '../lib/queries/use-taxonomy';
 import { cn } from '../lib/cn';
 
@@ -8,6 +14,13 @@ export interface ActiveFilters {
   tags: string[];
   /** Only the outdated articles. Absent means every article a search returns. */
   status?: 'outdated';
+  /**
+   * Only the articles handled this way.
+   *
+   * Absent means every classification this reader may name. `secret` is
+   * one of them for a curator and for nobody else.
+   */
+  classification?: DataClassification;
 }
 
 /** A single radio row in the facet rail. */
@@ -50,12 +63,21 @@ export function SearchFilters({
   facets,
   clients,
   projects,
+  classifications,
   active,
   onChange,
 }: {
   facets?: SearchResponse['facets'];
   clients: ClientSummary[];
   projects: ProjectSummary[];
+  /**
+   * The classifications this reader may filter by.
+   *
+   * The rail offers what the API will accept: a curator may filter for
+   * `secret`, because a curator discovers every secret article, and
+   * nobody else may. An option the API would refuse is not offered.
+   */
+  classifications: readonly DataClassification[];
   active: ActiveFilters;
   onChange: (next: ActiveFilters) => void;
 }) {
@@ -63,6 +85,7 @@ export function SearchFilters({
     Boolean(active.clientId) ||
     Boolean(active.projectId) ||
     Boolean(active.status) ||
+    Boolean(active.classification) ||
     active.tags.length > 0;
 
   /**
@@ -89,6 +112,7 @@ export function SearchFilters({
                 clientId: undefined,
                 projectId: undefined,
                 status: undefined,
+                classification: undefined,
               })
             }
             className="text-2xs font-medium text-primary hover:underline"
@@ -164,6 +188,41 @@ export function SearchFilters({
           onChange={() => onChange({ ...active, status: 'outdated' })}
           label="Outdated only"
         />
+      </section>
+
+      {/*
+        The classification filter.
+
+        A classification says how an article is handled rather than who
+        may read it: general knowledge, client internal, client
+        confidential. A reader who wants to know how much of a client's
+        detail is in the answers has no way to ask for it, and this is
+        the way to ask.
+
+        `secret` is offered to a curator and to nobody else. A secret
+        article is discoverable by a curator and by its own author, and a
+        curator is the one reader who holds the whole knowledge base, so
+        the secret articles are a filter for them. The API refuses the
+        value to everybody else, so the rail offers exactly what the API
+        accepts.
+      */}
+      <section className="border-b border-border px-2 py-2.5">
+        <h3 className="micro-label mb-1 px-1.5">Classification</h3>
+        <FacetRow
+          name="classification"
+          checked={!active.classification}
+          onChange={() => onChange({ ...active, classification: undefined })}
+          label="All classifications"
+        />
+        {classifications.map((classification) => (
+          <FacetRow
+            key={classification}
+            name="classification"
+            checked={active.classification === classification}
+            onChange={() => onChange({ ...active, classification })}
+            label={CLASSIFICATION_SHORT_LABELS[classification]}
+          />
+        ))}
       </section>
 
       {facets && facets.tags.length > 0 && (

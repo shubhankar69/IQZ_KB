@@ -4,6 +4,7 @@ import {
   canDeleteComment,
   canDiscoverSecret,
   canVerifyFix,
+  filterableClassifications,
 } from './permissions';
 
 /**
@@ -103,6 +104,41 @@ describe('discovering a secret article', () => {
 
   it('is refused for somebody whose role is not known', () => {
     expect(canDiscoverSecret(undefined, READER, AUTHOR)).toBe(false);
+  });
+});
+
+/**
+ * Which classifications a filter may name.
+ *
+ * The three that describe how an article is handled are open to every
+ * reader. `secret` is not: a secret article is discoverable by a curator
+ * and by its own author, and a filter is a way to ask the knowledge base
+ * a question about itself rather than a way to narrow to your own
+ * articles. So the secret articles are a filter for the curators.
+ */
+describe('filtering by a classification', () => {
+  it('offers the three handling classifications to a developer', () => {
+    expect(filterableClassifications('developer')).toEqual([
+      'general_knowledge',
+      'client_internal',
+      'client_confidential',
+    ]);
+  });
+
+  it('offers the secret classification to an editor', () => {
+    expect(filterableClassifications('editor')).toContain('secret');
+  });
+
+  it('offers the secret classification to an administrator', () => {
+    expect(filterableClassifications('admin')).toContain('secret');
+  });
+
+  it('does not offer the secret classification to a viewer', () => {
+    expect(filterableClassifications('viewer')).not.toContain('secret');
+  });
+
+  it('does not offer the secret classification to somebody who is not signed in', () => {
+    expect(filterableClassifications(undefined)).not.toContain('secret');
   });
 });
 

@@ -1,4 +1,4 @@
-import type { SearchableStatus, SearchResponse } from '../../shared';
+import type { DataClassification, SearchableStatus, SearchResponse } from '../../shared';
 import { get } from './request';
 
 interface SearchParams {
@@ -7,6 +7,7 @@ interface SearchParams {
   projectId?: string;
   tags?: string[];
   status?: SearchableStatus;
+  classification?: DataClassification;
   page?: number;
 }
 
@@ -21,6 +22,7 @@ export const searchApi = {
       projectId: query.projectId,
       tags: query.tags?.length ? query.tags.join(',') : undefined,
       status: query.status,
+      classification: query.classification,
       page: query.page && query.page > 1 ? query.page : undefined,
     }),
 };

@@ -5097,6 +5097,21 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "name": "classification",
+            "required": false,
+            "in": "query",
+            "description": "Only articles with this classification. A search may be narrowed to the three classifications that describe how an article is handled: general_knowledge, client_internal, client_confidential. A curator may also narrow it to `secret`, because a curator discovers every secret article; for anybody else `secret` is refused.",
+            "schema": {
+              "enum": [
+                "general_knowledge",
+                "client_internal",
+                "client_confidential",
+                "secret"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5111,7 +5126,7 @@
             }
           },
           "400": {
-            "description": "The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.",
+            "description": "The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a `classification` that is not one a filter may name, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.",
             "content": {
               "application/json": {
                 "schema": {

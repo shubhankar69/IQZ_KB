@@ -30,6 +30,17 @@ const user: AuthenticatedUser = {
   clientIds: [],
 };
 
+/**
+ * A curator, who holds the whole knowledge base.
+ *
+ * The secret articles are a filter for a curator and for nobody else, so
+ * the two have to be told apart.
+ */
+const curator: AuthenticatedUser = {
+  ...user,
+  role: 'editor',
+};
+
 function controllerWithStub() {
   const search = { search: vi.fn().mockResolvedValue({}) };
   const controller = new SearchController(search as unknown as SearchService);
@@ -220,6 +231,126 @@ describe('the status of a search', () => {
     expect(search.search).toHaveBeenCalledWith(
       user,
       expect.objectContaining({ filters: expect.objectContaining({ status: undefined }) }),
+    );
+  });
+});
+
+describe('the classification of a search', () => {
+  it('accepts a classification a filter may name', async () => {
+    const { controller, search } = controllerWithStub();
+
+    await controller.query(
+      user,
+      'pool',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'client_internal',
+    );
+
+    expect(search.search).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({
+        filters: expect.objectContaining({ classification: 'client_internal' }),
+      }),
+    );
+  });
+
+  it('refuses the secret classification to a developer', async () => {
+    const { controller, search } = controllerWithStub();
+
+    // A secret article is discoverable by a curator and by its own
+    // author, and a developer who is not the author may not have it. The
+    // refusal says so, where an empty page would say nothing.
+    await expect(
+      controller.query(
+        user,
+        'pool',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'secret',
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(search.search).not.toHaveBeenCalled();
+  });
+
+  it('lets a curator filter by the secret classification', async () => {
+    const { controller, search } = controllerWithStub();
+
+    // A curator holds the whole knowledge base, the secret articles in it
+    // included: a secret article a curator cannot find is one nobody has
+    // looked at.
+    await controller.query(
+      curator,
+      'pool',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'secret',
+    );
+
+    expect(search.search).toHaveBeenCalledWith(
+      curator,
+      expect.objectContaining({
+        filters: expect.objectContaining({ classification: 'secret' }),
+      }),
+    );
+  });
+
+  it('says why the secret classification cannot be filtered by', async () => {
+    const { controller } = controllerWithStub();
+
+    await expect(
+      controller.query(
+        user,
+        'pool',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'secret',
+      ),
+    ).rejects.toThrow(/secret/);
+  });
+
+  it('refuses a classification that is not one at all', async () => {
+    const { controller, search } = controllerWithStub();
+
+    // Left unchecked this reaches Postgres as an enum cast and comes back
+    // as a 500 for something the caller got wrong.
+    await expect(
+      controller.query(
+        user,
+        'pool',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        'general',
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(search.search).not.toHaveBeenCalled();
+  });
+
+  it('leaves the filter out when no classification was asked for', async () => {
+    const { controller, search } = controllerWithStub();
+
+    await controller.query(user, 'pool');
+
+    expect(search.search).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({
+        filters: expect.objectContaining({ classification: undefined }),
+      }),
     );
   });
 });

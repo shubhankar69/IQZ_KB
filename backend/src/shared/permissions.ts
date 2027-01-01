@@ -167,6 +167,54 @@ export const DATA_CLASSIFICATIONS = [
 export type DataClassification = (typeof DATA_CLASSIFICATIONS)[number];
 
 /**
+ * The classifications a filter may name.
+ *
+ * These three describe how an article is handled. `secret` is not one of
+ * them for everybody: a secret article is not discoverable by a search,
+ * so a filter that named it would be asking for the secret articles of
+ * the whole knowledge base, which is a list most readers are not
+ * supposed to be able to ask for.
+ */
+export const FILTERABLE_CLASSIFICATIONS = [
+  'general_knowledge',
+  'client_internal',
+  'client_confidential',
+] as const;
+
+/**
+ * The classifications a curator may name.
+ *
+ * A curator holds the whole knowledge base, the secret articles in it
+ * included: a secret article a curator cannot find is one nobody has
+ * looked at. So a curator may ask for them, and everybody else may not.
+ */
+export const CURATOR_FILTERABLE_CLASSIFICATIONS = [
+  ...FILTERABLE_CLASSIFICATIONS,
+  'secret',
+] as const;
+
+/**
+ * A classification that some reader may filter by.
+ */
+export type FilterableClassification = (typeof CURATOR_FILTERABLE_CLASSIFICATIONS)[number];
+
+/**
+ * The classifications a filter may name, for a reader in this role.
+ *
+ * The rule is the discovery rule (`canDiscoverSecret` in the articles
+ * module) with a role standing in for it. A curator may name `secret`,
+ * because a curator may discover every secret article. A developer may
+ * not, because a developer may only discover the secret articles they
+ * wrote, and a filter is not a way to narrow to your own articles: it is
+ * a way to ask the knowledge base a question about itself.
+ */
+export function filterableClassifications(
+  role: Role | undefined,
+): readonly DataClassification[] {
+  return canCurate(role) ? CURATOR_FILTERABLE_CLASSIFICATIONS : FILTERABLE_CLASSIFICATIONS;
+}
+
+/**
  * Whether a user may *lower* an article's classification.
  *
  * Raising one is free to anybody who can write: an author who thinks

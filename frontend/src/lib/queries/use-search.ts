@@ -24,6 +24,7 @@ export function useSearch(query: SearchQuery, enabled = true) {
         projectId: query.projectId,
         tags: query.tags,
         status: query.status,
+        classification: query.classification,
         page: query.page,
       }),
     enabled,

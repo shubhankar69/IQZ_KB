@@ -328,6 +328,14 @@ export interface SearchFilters {
   tags?: string[];
   /** Only articles with this status. Absent means both of the searchable ones. */
   status?: SearchableStatus;
+  /**
+   * Only articles with this classification.
+   *
+   * Absent means every classification a filter may name: the ones that
+   * describe how an article is handled. `secret` is not one of them, and
+   * is not one this filter can hold.
+   */
+  classification?: DataClassification;
   environment?: string;
   layer?: string;
 }

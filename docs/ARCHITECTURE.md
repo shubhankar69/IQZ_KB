@@ -963,8 +963,10 @@ PATCH  /api/clients/projects/:id
 DELETE /api/clients/projects/:id        refused while it still has articles
 
 # Search
-GET    /api/search?q=&clientId=&projectId=&tags=&status=&page=
+GET    /api/search?q=&clientId=&projectId=&tags=&status=&classification=&page=
                                     status is published or outdated; without it, both
+                                    classification is general_knowledge, client_internal or
+                                    client_confidential; a curator may also name secret
 
 # Browse
 GET    /api/browse                    the clients, the projects, the counts

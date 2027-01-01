@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Filter, Keyboard, Search } from 'lucide-react';
+import { filterableClassifications, type DataClassification } from '../shared';
 import { api } from '../lib/api';
+import { useSession } from '../lib/auth';
 import { useSearch } from '../lib/queries/use-search';
 import { useClients, useProjects } from '../lib/queries/use-taxonomy';
 import { ArticleCard } from '../components/ArticleCard';
@@ -24,6 +26,7 @@ import { useShortcutSheet } from '../lib/shortcuts';
 export function SearchPage() {
   const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const { user } = useSession();
 
   const query = params.get('q') ?? '';
   const page = Number(params.get('page') ?? '1');
@@ -43,6 +46,32 @@ export function SearchPage() {
    * API, which would refuse it.
    */
   const status = params.get('status') === 'outdated' ? ('outdated' as const) : undefined;
+
+  /**
+   * The classifications this reader may filter by.
+   *
+   * A curator may filter for `secret`, because a curator discovers every
+   * secret article. Nobody else may, so the rail does not offer it to
+   * them and the API refuses it if it is asked for anyway.
+   */
+  const classifications = filterableClassifications(user?.role);
+
+  /**
+   * The classification filter, as the rail offers it.
+   *
+   * The rail offers the classifications this reader may name, so the URL
+   * says one of those or says nothing. Anything else is dropped rather
+   * than sent to the API, which would refuse it: a link with
+   * `classification=secret` in it would otherwise be an error rather
+   * than the results the link was meant to show.
+   */
+  const classification = useMemo(() => {
+    const value = params.get('classification');
+
+    return value && classifications.includes(value as DataClassification)
+      ? (value as DataClassification)
+      : undefined;
+  }, [params, classifications]);
 
   const [input, setInput] = useState(query);
   const [showFilters, setShowFilters] = useState(false);
@@ -102,17 +131,21 @@ export function SearchPage() {
    */
   const hasQuery = query.trim().length > 0;
   const hasFilter =
-    Boolean(clientId) || Boolean(projectId) || Boolean(status) || tags.length > 0;
+    Boolean(clientId) ||
+    Boolean(projectId) ||
+    Boolean(status) ||
+    Boolean(classification) ||
+    tags.length > 0;
   const showResults = hasQuery || hasFilter;
 
   const results = useSearch(
-    { q: query, clientId, projectId, tags, status, page },
+    { q: query, clientId, projectId, tags, status, classification, page },
     showResults,
   );
 
   const activeFilters: ActiveFilters = useMemo(
-    () => ({ clientId, projectId, tags, status }),
-    [clientId, projectId, tags, status],
+    () => ({ clientId, projectId, tags, status, classification }),
+    [clientId, projectId, tags, status, classification],
   );
 
   function applyFilters(next: ActiveFilters) {
@@ -121,12 +154,14 @@ export function SearchPage() {
     updated.delete('projectId');
     updated.delete('tags');
     updated.delete('status');
+    updated.delete('classification');
     updated.delete('page');
 
     if (next.clientId) updated.set('clientId', next.clientId);
     if (next.projectId) updated.set('projectId', next.projectId);
     if (next.tags.length) updated.set('tags', next.tags.join(','));
     if (next.status) updated.set('status', next.status);
+    if (next.classification) updated.set('classification', next.classification);
 
     setParams(updated);
   }
@@ -151,7 +186,11 @@ export function SearchPage() {
   const data = results.data;
   const totalPages = data ? Math.ceil(data.total / 20) : 0;
   const activeFilterCount =
-    (clientId ? 1 : 0) + (projectId ? 1 : 0) + (status ? 1 : 0) + tags.length;
+    (clientId ? 1 : 0) +
+    (projectId ? 1 : 0) +
+    (status ? 1 : 0) +
+    (classification ? 1 : 0) +
+    tags.length;
 
   /**
    * The results take the keyboard when a search is submitted.
@@ -267,6 +306,7 @@ export function SearchPage() {
             facets={data?.facets}
             clients={clients.data ?? []}
             projects={projects.data ?? []}
+            classifications={classifications}
             active={activeFilters}
             onChange={applyFilters}
           />

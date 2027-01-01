@@ -113,6 +113,24 @@ function matchedCte(
   }
 
   /**
+   * The classification filter.
+   *
+   * It narrows the set to the articles handled the one way the reader
+   * asked for: the general ones, the client internal ones, the client
+   * confidential ones, or the secret ones.
+   *
+   * The secret ones are a filter for a curator and for nobody else. The
+   * controller refuses that value to everybody else before it gets here,
+   * and the rule that keeps the secret articles out of an ordinary
+   * reader's results is applied below whatever the filter says.
+   */
+  if (filters.classification) {
+    conditions.push(
+      Prisma.sql`a.classification = ${filters.classification}::data_classification`,
+    );
+  }
+
+  /**
    * The tag filter.
    *
    * A filter that was asked for is a filter, whether or not it resolves.
@@ -198,7 +216,12 @@ function matchedCte(
    */
   const hasText = classified.terms.trim().length > 0;
   const hasFilter =
-    Boolean(filters.clientId || filters.projectId || filters.status) || tagsRequested;
+    Boolean(
+      filters.clientId ||
+        filters.projectId ||
+        filters.status ||
+        filters.classification,
+    ) || tagsRequested;
 
   /**
    * The trigram arm is written as the `%` operator rather than as

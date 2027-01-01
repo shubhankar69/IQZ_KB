@@ -226,6 +226,34 @@ describe('the search SQL', () => {
     });
   });
 
+  /**
+   * The classification filter narrows the set to the articles handled the
+   * one way the reader asked for. It cannot be `secret`: a secret article
+   * is not discoverable by a search, so the rule that keeps those out of
+   * the results is applied to the set whatever the filter says.
+   */
+  describe('a classification filter', () => {
+    it('narrows the set to the classification that was asked for', () => {
+      const { sql, parameters } = search(classified, { classification: 'client_internal' });
+
+      expect(sql).toContain('a.classification =');
+      expect(parameters).toContain('client_internal');
+    });
+
+    it('leaves every classification in when none was asked for', () => {
+      const { sql } = search();
+
+      expect(sql).not.toContain('a.classification =');
+    });
+
+    it('still keeps the secret articles out of the results', () => {
+      const { sql } = search(classified, { classification: 'client_confidential' });
+
+      // The filter narrows the set; it does not open it up.
+      expect(sql).toContain(`("a"."classification" <> 'secret' OR "a"."created_by" = `);
+    });
+  });
+
   it('passes the ranking weights through as parameters rather than literals', () => {
     const { sql, parameters } = search();
 
@@ -407,6 +435,15 @@ describe('the search SQL', () => {
       // articles, rather than matching nothing.
       expect(sql).toContain('AND TRUE');
       expect(sql).toContain('a.status =');
+    });
+
+    it('matches everything the classification filter allows', () => {
+      const { sql } = search(empty, { classification: 'client_confidential' });
+
+      // Choosing a classification with nothing typed lists the articles
+      // handled that way, rather than matching nothing.
+      expect(sql).toContain('AND TRUE');
+      expect(sql).toContain('a.classification =');
     });
   });
 

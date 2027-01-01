@@ -8,11 +8,17 @@ import {
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
+  canCurate,
+  CURATOR_FILTERABLE_CLASSIFICATIONS,
+  FILTERABLE_CLASSIFICATIONS,
+  filterableClassifications,
   isSlug,
   isUuid,
   pageParam,
   SEARCH_DEFAULTS,
   SEARCHABLE_STATUSES,
+  type DataClassification,
+  type FilterableClassification,
   type SearchableStatus,
 } from '../../shared';
 import { SearchService } from './search.service';
@@ -117,6 +123,18 @@ export class SearchController {
     example: 'outdated',
   })
   @ApiQuery({
+    name: 'classification',
+    required: false,
+    description:
+      'Only articles with this classification. A search may be narrowed to ' +
+      'the three classifications that describe how an article is handled: ' +
+      `${FILTERABLE_CLASSIFICATIONS.join(', ')}. A curator may also narrow it ` +
+      'to `secret`, because a curator discovers every secret article; for ' +
+      'anybody else `secret` is refused.',
+    enum: [...CURATOR_FILTERABLE_CLASSIFICATIONS],
+    example: 'client_internal',
+  })
+  @ApiQuery({
     name: 'page',
     required: false,
     description:
@@ -129,7 +147,7 @@ export class SearchController {
   })
   @ApiOkResponse({ description: 'The results, and the facets.', type: SearchResponseDto })
   @BadRequestResponse(
-    'The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.',
+    'The query was refused: a `clientId` or `projectId` that is not a uuid, a `status` that is not one a search reads, a `classification` that is not one a filter may name, a query longer than the limit, or more tags than the limit allows, or a tag that is not a tag slug.',
   )
   @UnauthorizedResponse()
   @TooManyRequestsResponse()
@@ -152,6 +170,7 @@ export class SearchController {
     @Query('tags') tags?: string,
     @Query('page') page?: string,
     @Query('status') status?: string,
+    @Query('classification') classification?: string,
   ) {
     /**
      * The filters are checked before they reach the database.
@@ -182,6 +201,42 @@ export class SearchController {
     if (status && !SEARCHABLE_STATUSES.includes(status as SearchableStatus)) {
       throw new BadRequestException(
         `"status" must be one of: ${SEARCHABLE_STATUSES.join(', ')}.`,
+      );
+    }
+
+    /**
+     * The classification is checked against the ones this reader may name.
+     *
+     * A curator holds the whole knowledge base, the secret articles in it
+     * included, so a curator may filter for them. Everybody else may not:
+     * a secret article is discoverable only by a curator and by its own
+     * author, and a filter is not a way to narrow to your own articles,
+     * it is a way to ask the knowledge base a question about itself.
+     *
+     * `secret` is refused on its own, with its own message, because it is
+     * not a mistake the way an unknown value is. It is a real
+     * classification, and naming it asks for the secret articles of the
+     * knowledge base. Refusing it says so, where an empty page would say
+     * nothing and look like a search that found nothing.
+     *
+     * A value that is not a classification at all is refused for the same
+     * reason the status is: it would reach Postgres as an enum cast and
+     * come back as a 500 for something the caller got wrong.
+     */
+    const classifications = filterableClassifications(user.role);
+
+    if (classification === 'secret' && !canCurate(user.role)) {
+      throw new BadRequestException(
+        '"classification" cannot be filtered by "secret": a secret article is discoverable only by a curator or by its own author.',
+      );
+    }
+
+    if (
+      classification &&
+      !classifications.includes(classification as DataClassification)
+    ) {
+      throw new BadRequestException(
+        `"classification" must be one of: ${classifications.join(', ')}.`,
       );
     }
 
@@ -246,6 +301,9 @@ export class SearchController {
         projectId: projectId || undefined,
         tags: tagSlugs,
         status: status ? (status as SearchableStatus) : undefined,
+        classification: classification
+          ? (classification as FilterableClassification)
+          : undefined,
       },
       /**
        * The page is capped here rather than in the service, because the
