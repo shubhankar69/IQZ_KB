@@ -228,16 +228,25 @@ the fixes hold up, which articles people read, and where the gaps are.
 A curator sees all of it. A reader sees the part their clients cover,
 and the heading says which of the two they are looking at.
 
-| Panel | What it says |
-|---|---|
-| Articles written | The articles written and published, by day or by month |
-| Searches | The searches made and the searches that found nothing |
-| Readers | The articles read |
-| How the fixes are holding | The verdicts people gave: worked, didn't work, different cause |
-| Top contributors | Who published the most articles, and how many |
-| Most read | The articles in circulation, most read first |
-| Tag coverage | The thinnest tags first: the gaps |
-| Articles needing attention | The ones marked out of date, the ones nobody has touched, the ones nobody has verified |
+A reader does not get the panels that measure other people's work. A
+viewer may not publish, may not give a verdict and may not touch the
+taxonomy, so the leaderboard of publishers, the tally of verdicts, the
+count of articles nobody has verified, the throughput of the writing
+and the queue of articles needing attention are not on their
+dashboard. What they get is the corpus they can see, what people are
+reading in it, and their own searching. A contributor, who does that
+work, gets all of it.
+
+| Panel | What it says | Who gets it |
+|---|---|---|
+| Articles written | The articles written and published, by day or by month | Everyone but a viewer |
+| Searches | The searches made and the searches that found nothing | Everyone |
+| Readers | The articles read | Everyone |
+| How the fixes are holding | The verdicts people gave: worked, didn't work, different cause | Everyone but a viewer |
+| Top contributors | Who published the most articles, and how many | Everyone but a viewer |
+| Most read | The articles in circulation, most read first | Everyone |
+| Tag coverage | The thinnest tags first: the gaps | Everyone but a viewer |
+| Articles needing attention | The ones marked out of date, the ones nobody has touched, the ones nobody has verified | Everyone but a viewer |
 
 The work queue is not on it. **Unmet demand** has a page of its own,
 because a list a person works through is a different thing from a page
@@ -262,7 +271,9 @@ worth knowing about the numbers.
 **The figures carry the read rules.** An administrator sees every row
 and everybody else sees their own, so "14 searches" means fourteen
 searches by everybody for one and by one person for the other. The
-response says which of the two it is.
+response says which of the two it is. The tag coverage carries them
+too: the count is of the articles the reader may see, so it describes
+the same corpus as the rest of the page.
 
 **The search line stops where the data stops.** The search rows are
 swept after ninety days, so a twelve month series has no searches in its

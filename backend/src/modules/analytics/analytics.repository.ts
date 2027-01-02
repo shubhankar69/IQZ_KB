@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { SearchQuerySelect, TagSelect } from '../../db/types';
 import { withUser } from '../../db/database';
+import { articleScopeSql } from '../../db/visibility';
+import { seesEverySecret, secretScopeSql } from '../articles/secret-visibility';
 import type { AuthenticatedUser } from '../../common/authenticated-user';
 
 /**
@@ -122,20 +124,44 @@ export class AnalyticsRepository {
       }
     >
   > {
+    /**
+     * The articles this reader may see.
+     *
+     * The scope is the one the rest of the application uses, carried
+     * into the query rather than left to the caller. A count that
+     * ignored it answered a question about the whole organisation
+     * while every other panel on the same page answered one about
+     * the corpus in front of the reader, and a reader whose grants
+     * reach three hundred articles was shown a tag with six hundred
+     * under it.
+     *
+     * The secret rule rides with it: a secret article is hidden from
+     * every list but its author's and the curators', and an aggregate
+     * is a list. A curator sees them all, so the clause is not
+     * written for them.
+     */
+    const scope = articleScopeSql(user, 'a');
+    const secret = seesEverySecret(user) ? Prisma.sql`true` : secretScopeSql(user, 'a');
+
     return withUser(this.db, user.id, (tx) =>
       /**
        * The count is of the links that are live and point at an article
-       * that is live and in circulation, and the filter is inside the
-       * aggregate rather than in the join, because a left join that
-       * filters in the `ON` clause is a different count from a left
-       * join that filters in a `WHERE`: the first keeps the tag, the
-       * second drops it.
+       * that is live, in circulation and visible to the reader, and the
+       * filter is inside the aggregate rather than in the join, because
+       * a left join that filters in the `ON` clause is a different
+       * count from a left join that filters in a `WHERE`: the first
+       * keeps the tag, the second drops it.
        *
        * A draft and an archived article are not coverage. The
        * knowledge base is what a reader can reach, and a draft is
        * reachable by its author alone and an archived article by
        * nobody. Counting them made a tag look covered when no reader
        * could find anything under it.
+       *
+       * The tag itself is kept whatever the count is. A tag whose
+       * articles are all outside the reader's grants is still a tag of
+       * the taxonomy, and a thin tag is a gap in the knowledge base
+       * whatever the reader happens to be granted.
        */
       tx.$queryRaw<
         Array<
@@ -148,12 +174,14 @@ export class AnalyticsRepository {
           tags.id, tags.slug, tags.display_name, tags.kind,
           count(article_tags.article_id) FILTER (
             WHERE article_tags.deleted_at IS NULL
-              AND articles.deleted_at IS NULL
-              AND articles.status IN ('published'::article_status, 'outdated'::article_status)
+              AND a.deleted_at IS NULL
+              AND a.status IN ('published'::article_status, 'outdated'::article_status)
+              AND ${scope}
+              AND ${secret}
           )::int AS article_count
         FROM tags
         LEFT JOIN article_tags ON article_tags.tag_id = tags.id
-        LEFT JOIN articles ON articles.id = article_tags.article_id
+        LEFT JOIN articles a ON a.id = article_tags.article_id
         WHERE tags.deleted_at IS NULL
         GROUP BY tags.id, tags.slug, tags.display_name, tags.kind
         ORDER BY article_count DESC

@@ -1141,6 +1141,77 @@ describe('shell smoke test', () => {
     await waitFor(() => expect(api.contributors).toHaveBeenCalledWith('30d', 'day'));
   });
 
+  /**
+   * A viewer may not publish, may not verify a fix and may not touch
+   * the taxonomy, so the panels that measure that work are not on
+   * their dashboard.
+   */
+  it('shows a viewer only the panels a viewer can act on', async () => {
+    session.role = 'viewer';
+
+    try {
+      renderRoute(<DashboardPage />, '/dashboard');
+
+      // The tiles wait for the summary, so this is where the page is.
+      await waitFor(() => expect(screen.getByText('Your searches')).toBeTruthy());
+
+      // What the viewer can use.
+      expect(screen.getByText('Articles you can read')).toBeTruthy();
+      expect(screen.getByText('Most read')).toBeTruthy();
+      expect(screen.getByText('Readers')).toBeTruthy();
+
+      // The work of the people who write, which is not theirs.
+      expect(screen.queryByText('Top contributors')).toBeNull();
+      expect(screen.queryByText('Articles written')).toBeNull();
+      expect(screen.queryByText('How the fixes are holding')).toBeNull();
+      expect(screen.queryByText('Tag coverage')).toBeNull();
+      expect(screen.queryByText('Never verified')).toBeNull();
+      expect(screen.queryByText('Articles needing attention')).toBeNull();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
+  /**
+   * A contributor does all of that work, so the panels that measure
+   * it are theirs.
+   */
+  it('shows a contributor the panels about the work', async () => {
+    session.role = 'developer';
+
+    try {
+      renderRoute(<DashboardPage />, '/dashboard');
+      await waitFor(() => expect(screen.getByText('Never verified')).toBeTruthy());
+
+      expect(screen.getByText('Top contributors')).toBeTruthy();
+      expect(screen.getByText('Articles written')).toBeTruthy();
+      expect(screen.getByText('How the fixes are holding')).toBeTruthy();
+      expect(screen.getByText('Tag coverage')).toBeTruthy();
+      expect(screen.getByText('Articles needing attention')).toBeTruthy();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
+  /**
+   * The searches are labelled by whose rows they are, and the API
+   * decides that. An editor curates the whole base and still sees
+   * only their own searches, so the tile follows the scope rather
+   * than the role.
+   */
+  it('labels the searches by whose rows they are', async () => {
+    session.role = 'editor';
+
+    try {
+      renderRoute(<DashboardPage />, '/dashboard');
+      await waitFor(() => expect(screen.getByText('Your searches')).toBeTruthy());
+
+      expect(screen.getByText('Your searches')).toBeTruthy();
+    } finally {
+      session.role = 'admin';
+    }
+  });
+
   it('renders the unmet demand page', async () => {
     renderRoute(<UnmetDemandPage />, '/unmet');
     await waitFor(() => expect(screen.getAllByText('pool exhausted').length).toBeGreaterThan(0));

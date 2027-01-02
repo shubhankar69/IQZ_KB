@@ -5243,7 +5243,7 @@
     },
     "/dashboard/coverage": {
       "get": {
-        "description": "How many articles carry each tag. A tag with very few is a gap in the knowledge base, and this is where the gaps are listed.",
+        "description": "How many articles carry each tag. A tag with very few is a gap in the knowledge base, and this is where the gaps are listed.\n\nThe count is of the articles the caller may see, so the tags describe the same corpus as the rest of the dashboard: a curator's counts are of the whole base and a reader's are of the part their grants reach.",
         "operationId": "AnalyticsController_coverage",
         "parameters": [],
         "responses": {
@@ -5509,9 +5509,23 @@
     },
     "/dashboard/readership": {
       "get": {
-        "description": "The articles in circulation, most read first, with the share of verdicts that said each fix worked.",
+        "description": "The articles read inside the window, most read first, with the share of verdicts that said each fix worked.",
         "operationId": "AnalyticsController_readership",
         "parameters": [
+          {
+            "name": "range",
+            "required": false,
+            "in": "query",
+            "description": "The window the reads are counted over. Defaults to 30 days.",
+            "schema": {
+              "enum": [
+                "30d",
+                "90d",
+                "12m"
+              ],
+              "type": "string"
+            }
+          },
           {
             "name": "limit",
             "required": false,
@@ -9617,8 +9631,8 @@
           },
           "views": {
             "type": "number",
-            "description": "How many times it has been read.",
-            "example": 92
+            "description": "How many times it has been read inside the window.",
+            "example": 27
           },
           "verificationRate": {
             "type": "number",
@@ -9646,11 +9660,11 @@
         "properties": {
           "totalViews": {
             "type": "number",
-            "description": "The reads across the articles in circulation.",
-            "example": 480
+            "description": "The reads inside the window, across the articles in circulation.",
+            "example": 110
           },
           "articles": {
-            "description": "The articles, most read first.",
+            "description": "The articles read inside the window, most read first.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DashboardReadershipEntryDto"

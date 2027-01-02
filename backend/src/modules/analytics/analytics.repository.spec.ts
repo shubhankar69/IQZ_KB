@@ -63,6 +63,81 @@ const user: AuthenticatedUser = {
   clientIds: [],
 };
 
+/**
+ * A reader who is not a curator.
+ *
+ * The scope clause is only written for these people: a curator sees
+ * every article, so the clause would match every row and cost
+ * something for no purpose.
+ */
+const developer: AuthenticatedUser = {
+  id: 'u2',
+  keycloakSub: 'sub-2',
+  email: 'dev@iqz.test',
+  displayName: 'Dev',
+  role: 'developer',
+  clientIds: ['c1'],
+};
+
+/**
+ * The tag coverage.
+ *
+ * The count is of the articles the caller may see, and it is on the
+ * same page as every other panel that counts something, so a panel
+ * that measured the whole organisation while the rest of the page
+ * measured the corpus in front of the reader would have been counting
+ * a different population from the one the page described.
+ */
+describe('the statement behind the tag coverage', () => {
+  it('counts the articles the reader may see', async () => {
+    const { db, statementAbout } = recording();
+
+    await new AnalyticsRepository(db).coverage(developer);
+
+    const sql = statementAbout('article_tags').sql;
+
+    // The articles are joined under the alias the scope clause names.
+    expect(sql).toContain('LEFT JOIN articles a ON a.id = article_tags.article_id');
+    expect(sql).toContain('"a"."created_by"');
+    expect(sql).toContain('"a"."client_id"');
+    expect(sql).toContain('"a"."status"');
+  });
+
+  /**
+   * A tag whose articles are all out of the reader's reach is still a
+   * tag of the taxonomy, and a thin tag is a gap whatever the reader
+   * happens to be granted. So the tag is kept and the count is zero.
+   */
+  it('keeps a tag whose articles the reader may not see', async () => {
+    const { db, statementAbout } = recording();
+
+    await new AnalyticsRepository(db).coverage(developer);
+
+    const sql = statementAbout('article_tags').sql;
+
+    expect(sql).toContain('LEFT JOIN article_tags ON article_tags.tag_id = tags.id');
+    expect(sql).toContain('FILTER (');
+  });
+
+  /**
+   * A curator's reach is the whole corpus, so the clause is not
+   * written for them at all.
+   *
+   * The clause names the client's column, and that column is in
+   * nothing else in this statement, so its absence is the absence of
+   * the scope.
+   */
+  it('counts everything for a curator', async () => {
+    const { db, statementAbout } = recording();
+
+    await new AnalyticsRepository(db).coverage(user);
+
+    const sql = statementAbout('article_tags').sql;
+
+    expect(sql).not.toContain('"a"."client_id"');
+  });
+});
+
 describe('the statement behind the unmet demand', () => {
   it('cuts the list of example phrasings', async () => {
     const { db, statementAbout } = recording();
@@ -223,5 +298,99 @@ describe.skipIf(!hasDatabase)('the unmet demand against a real database', () => 
     const group = rows.find((row) => row.normalized_query === normalized);
 
     expect(Number(group!.search_count)).toBe(SPELLINGS);
+  });
+});
+
+/**
+ * The tag coverage against a real database.
+ *
+ * The statement carries the read rules, so the count is a property of
+ * the corpus as well as of the query: a reader who may see three
+ * hundred articles cannot be shown a tag with six hundred under it.
+ */
+describe.skipIf(!hasDatabase)('the tag coverage against a real database', () => {
+  let admin: Client;
+  let db: PrismaClient;
+  let repository: AnalyticsRepository;
+  let curator: AuthenticatedUser;
+  let reader: AuthenticatedUser;
+
+  beforeAll(async () => {
+    admin = new Client({ connectionString: migrationUrl });
+    await admin.connect();
+
+    const users = await admin.query(
+      `select id, email, role from users
+        where deleted_at is null and role in ('admin', 'developer')
+        order by role desc, created_at asc`,
+    );
+
+    const administrator = users.rows.find((row) => row.role === 'admin');
+    const developer = users.rows.find((row) => row.role === 'developer');
+
+    curator = {
+      id: administrator.id,
+      keycloakSub: 'test',
+      email: administrator.email,
+      displayName: 'Curator',
+      role: 'admin',
+      clientIds: [],
+    };
+
+    /**
+     * A developer with no grants at all.
+     *
+     * They see their own articles and the ones that belong to nobody,
+     * which is the smallest reach a reader can have and the clearest
+     * case of a count that must be smaller than a curator's.
+     */
+    reader = {
+      id: developer.id,
+      keycloakSub: 'test',
+      email: developer.email,
+      displayName: 'Reader',
+      role: 'developer',
+      clientIds: [],
+    };
+
+    const { createApplicationClient } = await import('../../db/prisma');
+    const { loadConfig } = await import('../../config/configuration');
+    const { client } = createApplicationClient(loadConfig(), fakeLogger());
+
+    db = client;
+    repository = new AnalyticsRepository(db);
+  });
+
+  afterAll(async () => {
+    await db.$disconnect();
+    await admin.end();
+  });
+
+  it('counts fewer articles for a reader than for a curator', async () => {
+    const total = (rows: Array<{ article_count: string | number | bigint | null }>) =>
+      rows.reduce((sum, row) => sum + Number(row.article_count), 0);
+
+    const forCurator = await repository.coverage(curator);
+    const forReader = await repository.coverage(reader);
+
+    expect(total(forReader)).toBeLessThan(total(forCurator));
+  });
+
+  it('never counts more for a reader than for a curator', async () => {
+    const forCurator = await repository.coverage(curator);
+    const forReader = await repository.coverage(reader);
+
+    const bySlug = new Map(forCurator.map((row) => [row.slug, Number(row.article_count)]));
+
+    for (const row of forReader) {
+      expect(Number(row.article_count)).toBeLessThanOrEqual(bySlug.get(row.slug) ?? 0);
+    }
+  });
+
+  it('keeps a tag of the taxonomy even when the reader may not reach it', async () => {
+    const forReader = await repository.coverage(reader);
+    const forCurator = await repository.coverage(curator);
+
+    expect(forReader.length).toBe(forCurator.length);
   });
 });

@@ -63,7 +63,11 @@ export class AnalyticsController {
     summary: 'List the tags the knowledge base is thin on',
     description:
       'How many articles carry each tag. A tag with very few is a gap ' +
-      'in the knowledge base, and this is where the gaps are listed.',
+      'in the knowledge base, and this is where the gaps are listed.\n\n' +
+      'The count is of the articles the caller may see, so the tags ' +
+      'describe the same corpus as the rest of the dashboard: a ' +
+      'curator\'s counts are of the whole base and a reader\'s are of ' +
+      'the part their grants reach.',
   })
   @ApiOkResponse({ description: 'The tags, with the number of articles that carry them.', type: [CoverageEntryDto] })
   @UnauthorizedResponse()

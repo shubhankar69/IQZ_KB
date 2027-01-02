@@ -307,6 +307,14 @@ administrator sees every row and everybody else sees their own, and
 the `scope` field of the summary and the timeseries says which of the
 two the answer is.
 
+`GET /dashboard/coverage` counts the articles the caller may see, so
+the tags it lists describe the same corpus as the rest of the
+dashboard: a curator's counts are of the whole base and a reader's
+are of the part their grants reach. A tag whose articles are all out
+of the caller's reach is still listed, with nothing under it, because
+a thin tag is a gap in the knowledge base whatever the reader happens
+to be granted.
+
 ### Auth — 4, and Health — 2, and Metrics — 1
 
 | Route | What | Auth |

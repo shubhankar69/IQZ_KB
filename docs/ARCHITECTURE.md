@@ -1147,6 +1147,20 @@ reach.** The aggregates are scoped, so the same panels answer both
 questions, and the heading says which of the two the reader is looking
 at.
 
+**A reader does not get the panels that measure other people's work.**
+The scoping says which rows a panel counts; it does not say that every
+panel belongs on every page. A viewer may not publish, may not give a
+verdict and may not touch the taxonomy, so the leaderboard of
+publishers, the tally of verdicts, the count of articles nobody has
+verified, the throughput of the writing and the queue of articles
+needing attention are measurements of somebody else's work and are not
+on a reader's dashboard. What a reader gets is the corpus they can
+see, what people are reading in it, and their own searching. A
+contributor, who does that work, gets all of it. The tag coverage is
+the one panel with a rule of its own: it counts the articles the
+caller may see, so it describes the same corpus as the rest of the
+page, and it is for the people who file articles under tags.
+
 **The work queue keeps a page of its own.** The unmet-demand list is a
 list a person works through, and it is not the same thing as a page of
 measurements: it stays at `/unmet`, and the dashboard does not carry it.

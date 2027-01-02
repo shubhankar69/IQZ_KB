@@ -23,6 +23,16 @@ import { axisTicks, largest, niceCeiling } from './chart-scale';
  * One row of the chart.
  */
 export interface RankedBarRow {
+  /**
+   * What makes the row a row.
+   *
+   * Two rows may carry the same label: two articles may begin with
+   * the same four words, and a name that has been cut short for the
+   * column is not a name any more. The key is what tells them
+   * apart, so a caller whose labels are not unique says what each
+   * row is.
+   */
+  id?: string;
   /** The name of the thing. */
   label: string;
   /** How big it is. */
@@ -124,7 +134,7 @@ export function RankedBarChart({
 
             return (
               <li
-                key={row.label}
+                key={row.id ?? row.label}
                 className="grid items-center"
                 style={{ gridTemplateColumns: 'var(--gutter) 1fr', columnGap: 'var(--gap)' }}
                 title={row.title ?? `${row.label}: ${formatValue(row.value)}`}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
+  canContribute,
   canCurate,
   type DashboardBucket,
   type DashboardRange,
@@ -33,6 +34,16 @@ import { firstWords, formatBucketLabel, formatCompact, formatPercent } from '../
  * a matter of taste. A curator may see every article and a reader may
  * see only the ones their grants reach, and the API decides that. The
  * page says which of the two it is showing.
+ *
+ * There is a second split, and it is about the panels rather than
+ * about the rows. A panel that measures the work of the people who
+ * keep the base is shown to the people who keep the base: a viewer
+ * may not publish, may not verify a fix and may not touch the
+ * taxonomy, so a leaderboard of publishers, a tally of verdicts and a
+ * work queue of articles needing attention are measurements of
+ * somebody else's work and are not on a reader's dashboard. A panel
+ * that measures the corpus as a whole, or the reader's own use of it,
+ * is on everybody's.
  */
 
 /**
@@ -77,6 +88,24 @@ export function DashboardPage() {
    */
   const isCurator = canCurate(user?.role);
 
+  /**
+   * The people who put the work in.
+   *
+   * A contributor may write an article, tag it, revise it and say
+   * whether a fix worked. The panels that measure that work are
+   * theirs, and a reader has no part in it.
+   */
+  const canWrite = canContribute(user?.role);
+
+  /**
+   * Whether the caller reads only.
+   *
+   * A viewer has no writes anywhere in the system: no articles, no
+   * comments, no verdicts, no taxonomy. The panels that count the
+   * work of the people who do write are not shown to them.
+   */
+  const readsOnly = !canWrite;
+
   const summary = useQuery({
     queryKey: queryKeys.dashboardSummary(range),
     queryFn: () => api.summary(range),
@@ -92,19 +121,29 @@ export function DashboardPage() {
     queryFn: () => api.readership(range),
   });
 
+  /**
+   * The panels that measure the contributors' work.
+   *
+   * They are not asked for when the caller will not see them: a
+   * query the page does not show is a query the reader paid for and
+   * did not get anything from.
+   */
   const contributors = useQuery({
     queryKey: queryKeys.dashboardContributors(range, bucket),
     queryFn: () => api.contributors(range, bucket),
+    enabled: canWrite,
   });
 
   const health = useQuery({
     queryKey: queryKeys.dashboardArticleHealth(),
     queryFn: () => api.articleHealth(),
+    enabled: canWrite,
   });
 
   const coverage = useQuery({
     queryKey: queryKeys.dashboardCoverage(),
     queryFn: () => api.coverage(),
+    enabled: canWrite,
   });
 
   /**
@@ -112,6 +151,16 @@ export function DashboardPage() {
    */
   const rangeLabel =
     range === '12m' ? 'the last 12 months' : `the last ${range.replace('d', ' days')}`;
+
+  /**
+   * Whose rows the numbers cover.
+   *
+   * The API answers that question and the page follows the answer
+   * rather than the role: an editor curates the whole base and still
+   * sees only their own searches, so a label that followed the role
+   * would call one editor's own nineteen searches everybody's.
+   */
+  const seesEveryRow = summary.data?.scope === 'all';
 
   /**
    * The series the charts are drawn from.
@@ -223,9 +272,13 @@ export function DashboardPage() {
         {summary.isLoading && <Spinner className="my-4" />}
 
         {summary.data && (
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div
+            className={`mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 ${
+              readsOnly ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
+            }`}
+          >
             <StatTile
-              label={isCurator ? 'Searches' : 'Your searches'}
+              label={seesEveryRow ? 'Searches' : 'Your searches'}
               value={String(summary.data.period.searches)}
               hint={rangeLabel}
             />
@@ -245,12 +298,21 @@ export function DashboardPage() {
               value={String(summary.data.articles.published)}
               hint={`${summary.data.articles.outdated} marked out of date`}
             />
-            <StatTile
-              label="Never verified"
-              value={String(summary.data.articles.neverVerified)}
-              tone={summary.data.articles.neverVerified > 0 ? 'warning' : 'neutral'}
-              hint="of the articles in circulation"
-            />
+            {/*
+              How many of the articles carry no verdict at all.
+              A verdict is something a contributor gives, so the count
+              is a measure of the contributors' work and a reader has
+              no part in it. The per-article rate is on the "Most read"
+              panel, which a reader does get.
+            */}
+            {!readsOnly && (
+              <StatTile
+                label="Never verified"
+                value={String(summary.data.articles.neverVerified)}
+                tone={summary.data.articles.neverVerified > 0 ? 'warning' : 'neutral'}
+                hint="of the articles in circulation"
+              />
+            )}
             <StatTile
               label="Reads"
               value={String(summary.data.period.views)}
@@ -272,30 +334,37 @@ export function DashboardPage() {
             for: who is putting the work in, and what is being read.
             The panels below them are the trends behind those
             answers.
+
+            Who is putting the work in is a measurement of the
+            contributors, and a reader is not one, so the first of
+            the two is for the people who write.
           */}
-          <ChartFrame
-            title="Top contributors"
-            loading={contributors.isLoading}
-            description={`who published the most, ${rangeLabel}`}
-            table={{
-              columns: ['Person', 'Published'],
-              rows: (contributors.data?.people ?? []).map((entry) => [
-                entry.displayName,
-                entry.publishedCount,
-              ]),
-            }}
-          >
-            <RankedBarChart
-              rows={(contributors.data?.people ?? []).map((entry) => ({
-                label: entry.displayName,
-                value: entry.publishedCount,
-                title: `${entry.displayName}: ${entry.publishedCount} published ${
-                  entry.publishedCount === 1 ? 'article' : 'articles'
-                }`,
-              }))}
-              emptyText={`Nobody published an article ${rangeLabel}.`}
-            />
-          </ChartFrame>
+          {!readsOnly && (
+            <ChartFrame
+              title="Top contributors"
+              loading={contributors.isLoading}
+              description={`who published the most, ${rangeLabel}`}
+              table={{
+                columns: ['Person', 'Published'],
+                rows: (contributors.data?.people ?? []).map((entry) => [
+                  entry.displayName,
+                  entry.publishedCount,
+                ]),
+              }}
+            >
+              <RankedBarChart
+                rows={(contributors.data?.people ?? []).map((entry) => ({
+                  id: entry.id,
+                  label: entry.displayName,
+                  value: entry.publishedCount,
+                  title: `${entry.displayName}: ${entry.publishedCount} published ${
+                    entry.publishedCount === 1 ? 'article' : 'articles'
+                  }`,
+                }))}
+                emptyText={`Nobody published an article ${rangeLabel}.`}
+              />
+            </ChartFrame>
+          )}
 
           <ChartFrame
             title="Most read"
@@ -321,9 +390,15 @@ export function DashboardPage() {
               words: the reader is reading the titles, and four words
               of a title say what the article is about. The rest of
               the title is in the hover and in the table.
+
+              The cut is also why the rows carry their slug: two
+              articles may begin with the same four words, and a
+              chart that keyed its rows by the cut title would give
+              them the same key and lose one of them.
             */}
             <RankedBarChart
               rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
+                id: entry.slug,
                 label: firstWords(entry.title),
                 value: entry.views,
                 href: `/articles/${entry.slug}`,
@@ -334,35 +409,41 @@ export function DashboardPage() {
             />
           </ChartFrame>
 
-          <ChartFrame
-            title="Articles written"
-            description={rangeLabel}
-            series={written}
-            loading={series.isLoading}
-            table={{
-              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Written', 'Published'],
-              rows: (series.data?.points ?? []).map((point) => [
-                formatBucketLabel(point.at, series.data!.bucket),
-                point.articlesCreated,
-                point.articlesPublished,
-              ]),
-            }}
-          >
-            <LineChart
+          {/*
+            How much has been written, and how fast.
+            It is a measure of the people who write, so it is not on
+            a reader's dashboard: a reader is not waiting for the
+            corpus to grow.
+          */}
+          {!readsOnly && (
+            <ChartFrame
+              title="Articles written"
+              description={rangeLabel}
               series={written}
-              points={pointsFor(['articlesCreated', 'articlesPublished'])}
-              description="The articles written and published, over time."
-              formatValue={formatCompact}
-            />
-          </ChartFrame>
+              loading={series.isLoading}
+              table={{
+                columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Written', 'Published'],
+                rows: (series.data?.points ?? []).map((point) => [
+                  formatBucketLabel(point.at, series.data!.bucket),
+                  point.articlesCreated,
+                  point.articlesPublished,
+                ]),
+              }}
+            >
+              <LineChart
+                series={written}
+                points={pointsFor(['articlesCreated', 'articlesPublished'])}
+                description="The articles written and published, over time."
+                formatValue={formatCompact}
+              />
+            </ChartFrame>
+          )}
 
           <ChartFrame
             title="Searches"
             loading={series.isLoading}
             description={
-              summary.data?.scope === 'all'
-                ? `everybody's searches, ${rangeLabel}`
-                : `your searches, ${rangeLabel}`
+              seesEveryRow ? `everybody's searches, ${rangeLabel}` : `your searches, ${rangeLabel}`
             }
             series={searched}
             table={{
@@ -402,66 +483,98 @@ export function DashboardPage() {
             />
           </ChartFrame>
 
-          <ChartFrame
-            title="How the fixes are holding"
-            loading={summary.isLoading}
-            description={`the verdicts people gave, ${rangeLabel}`}
-            table={{
-              columns: ['Verdict', 'Count'],
-              rows: summary.data
-                ? [
-                    ['Worked', summary.data.verification.worked],
-                    ["Didn't work", summary.data.verification.didNotWork],
-                    ['Different cause', summary.data.verification.differentCause],
-                  ]
-                : [],
-            }}
-          >
-            <RankedBarChart
-              rows={[
-                { label: 'Worked', value: summary.data?.verification.worked ?? 0 },
-                { label: "Didn't work", value: summary.data?.verification.didNotWork ?? 0 },
-                {
-                  label: 'Different cause',
-                  value: summary.data?.verification.differentCause ?? 0,
-                },
-              ]}
-              emptyText="Nobody has verified a fix yet."
-            />
-          </ChartFrame>
+          {/*
+            The verdicts people gave about the fixes.
+            A verdict is a thing a contributor gives and a reader
+            cannot give, so the tally is a measure of the
+            contributors' work. The rate is still on the "Most read"
+            panel, beside the article it belongs to.
+          */}
+          {!readsOnly && (
+            <ChartFrame
+              title="How the fixes are holding"
+              loading={summary.isLoading}
+              description={`the verdicts people gave, ${rangeLabel}`}
+              table={{
+                columns: ['Verdict', 'Count'],
+                rows: summary.data
+                  ? [
+                      ['Worked', summary.data.verification.worked],
+                      ["Didn't work", summary.data.verification.didNotWork],
+                      ['Different cause', summary.data.verification.differentCause],
+                    ]
+                  : [],
+              }}
+            >
+              <RankedBarChart
+                rows={[
+                  { id: 'worked', label: 'Worked', value: summary.data?.verification.worked ?? 0 },
+                  {
+                    id: 'did-not-work',
+                    label: "Didn't work",
+                    value: summary.data?.verification.didNotWork ?? 0,
+                  },
+                  {
+                    id: 'different-cause',
+                    label: 'Different cause',
+                    value: summary.data?.verification.differentCause ?? 0,
+                  },
+                ]}
+                emptyText="Nobody has verified a fix yet."
+              />
+            </ChartFrame>
+          )}
 
-          <ChartFrame
-            title="Tag coverage"
-            loading={coverage.isLoading}
-            description="the thinnest tags first"
-            table={{
-              columns: ['Tag', 'Articles'],
-              rows: thinTags.map((entry) => [entry.tagName, entry.articleCount]),
-            }}
-          >
-            <BarChart
-              rows={thinTags.map((entry) => ({
-                label: entry.tagName,
-                value: entry.articleCount,
-              }))}
-              color="var(--color-chart-1)"
-              emptyText="No tags yet."
-            />
-          </ChartFrame>
+          {/*
+            Where the taxonomy is thin.
+            The counts are of the articles the caller may see, so the
+            panel describes the corpus the rest of the page describes.
+            A contributor files their articles under tags, so a thin
+            tag is a gap they can fill. A reader cannot, so the panel
+            is not theirs.
+          */}
+          {canWrite && (
+            <ChartFrame
+              title="Tag coverage"
+              loading={coverage.isLoading}
+              description="the thinnest tags first"
+              table={{
+                columns: ['Tag', 'Articles'],
+                rows: thinTags.map((entry) => [entry.tagName, entry.articleCount]),
+              }}
+            >
+              <BarChart
+                rows={thinTags.map((entry) => ({
+                  label: entry.tagName,
+                  value: entry.articleCount,
+                }))}
+                color="var(--color-chart-1)"
+                emptyText="No tags yet."
+              />
+            </ChartFrame>
+          )}
       </div>
 
-      <section className="mt-5">
-        <CardShell title="Articles needing attention">
-          <div className="grid gap-4 px-4 py-3 lg:grid-cols-3">
-            {(
-              [
-                ['Marked out of date', health.data?.outdated ?? []],
-                ['Nobody has touched them', health.data?.stale ?? []],
-                ['Nobody has verified them', health.data?.neverVerified ?? []],
-              ] as const
-            ).map(([title, entries]) => (
-              <div key={title}>
-                <h3 className="micro-label mb-1.5">{title}</h3>
+      {/*
+        The work queue.
+        Every list in it is an article somebody ought to look at,
+        and a reader cannot look at one: they may not revise it and
+        they may not give a verdict. So the queue belongs to the
+        people who can work through it.
+      */}
+      {!readsOnly && (
+        <section className="mt-5">
+          <CardShell title="Articles needing attention">
+            <div className="grid gap-4 px-4 py-3 lg:grid-cols-3">
+              {(
+                [
+                  ['Marked out of date', health.data?.outdated ?? []],
+                  ['Nobody has touched them', health.data?.stale ?? []],
+                  ['Nobody has verified them', health.data?.neverVerified ?? []],
+                ] as const
+              ).map(([title, entries]) => (
+                <div key={title}>
+                  <h3 className="micro-label mb-1.5">{title}</h3>
                 {entries.length === 0 ? (
                   <p className="text-2xs text-muted-foreground italic">Nothing here.</p>
                 ) : (
@@ -482,10 +595,11 @@ export function DashboardPage() {
                   </ul>
                 )}
               </div>
-            ))}
-          </div>
-        </CardShell>
+              ))}
+            </div>
+          </CardShell>
         </section>
+      )}
     </div>
   );
 }
