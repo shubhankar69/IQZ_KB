@@ -265,6 +265,75 @@ export function DashboardPage() {
         a reader can see is the one their grants reach.
       */}
       <div className="grid gap-5 xl:grid-cols-2">
+          {/*
+            The rankings come first.
+
+            They are the two answers a reader opens the dashboard
+            for: who is putting the work in, and what is being read.
+            The panels below them are the trends behind those
+            answers.
+          */}
+          <ChartFrame
+            title="Top contributors"
+            loading={contributors.isLoading}
+            description={`who published the most, ${rangeLabel}`}
+            table={{
+              columns: ['Person', 'Published'],
+              rows: (contributors.data?.people ?? []).map((entry) => [
+                entry.displayName,
+                entry.publishedCount,
+              ]),
+            }}
+          >
+            <RankedBarChart
+              rows={(contributors.data?.people ?? []).map((entry) => ({
+                label: entry.displayName,
+                value: entry.publishedCount,
+                title: `${entry.displayName}: ${entry.publishedCount} published ${
+                  entry.publishedCount === 1 ? 'article' : 'articles'
+                }`,
+              }))}
+              emptyText={`Nobody published an article ${rangeLabel}.`}
+            />
+          </ChartFrame>
+
+          <ChartFrame
+            title="Most read"
+            loading={readership.isLoading}
+            description="the articles in circulation"
+            table={{
+              columns: ['Article', 'Reads', 'Confirmed'],
+              rows: (readership.data?.articles ?? []).map((entry) => [
+                {
+                  text: entry.title,
+                  href: `/articles/${entry.slug}`,
+                },
+                entry.views,
+                entry.verificationRate === null
+                  ? 'not verified'
+                  : formatPercent(entry.verificationRate),
+              ]),
+            }}
+          >
+            {/*
+              The names here are sentences, not names, so the column
+              of them is wide and each title is cut to its opening
+              words: the reader is reading the titles, and four words
+              of a title say what the article is about. The rest of
+              the title is in the hover and in the table.
+            */}
+            <RankedBarChart
+              rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
+                label: firstWords(entry.title),
+                value: entry.views,
+                href: `/articles/${entry.slug}`,
+                title: `${entry.title}: ${entry.views} ${entry.views === 1 ? 'read' : 'reads'}`,
+              }))}
+              gutter="36%"
+              emptyText="Nothing has been read yet."
+            />
+          </ChartFrame>
+
           <ChartFrame
             title="Articles written"
             description={rangeLabel}
@@ -358,67 +427,6 @@ export function DashboardPage() {
                 },
               ]}
               emptyText="Nobody has verified a fix yet."
-            />
-          </ChartFrame>
-
-          <ChartFrame
-            title="Top contributors"
-            loading={contributors.isLoading}
-            description={`who published the most, ${rangeLabel}`}
-            table={{
-              columns: ['Person', 'Published'],
-              rows: (contributors.data?.people ?? []).map((entry) => [
-                entry.displayName,
-                entry.publishedCount,
-              ]),
-            }}
-          >
-            <RankedBarChart
-              rows={(contributors.data?.people ?? []).map((entry) => ({
-                label: entry.displayName,
-                value: entry.publishedCount,
-                title: `${entry.displayName}: ${entry.publishedCount} published ${
-                  entry.publishedCount === 1 ? 'article' : 'articles'
-                }`,
-              }))}
-              emptyText={`Nobody published an article ${rangeLabel}.`}
-            />
-          </ChartFrame>
-
-          <ChartFrame
-            title="Most read"
-            loading={readership.isLoading}
-            description="the articles in circulation"
-            table={{
-              columns: ['Article', 'Reads', 'Confirmed'],
-              rows: (readership.data?.articles ?? []).map((entry) => [
-                {
-                  text: entry.title,
-                  href: `/articles/${entry.slug}`,
-                },
-                entry.views,
-                entry.verificationRate === null
-                  ? 'not verified'
-                  : formatPercent(entry.verificationRate),
-              ]),
-            }}
-          >
-            {/*
-              The names here are sentences, not names, so the column
-              of them is wide and each title is cut to its opening
-              words: the reader is reading the titles, and four words
-              of a title say what the article is about. The rest of
-              the title is in the hover and in the table.
-            */}
-            <RankedBarChart
-              rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
-                label: firstWords(entry.title),
-                value: entry.views,
-                href: `/articles/${entry.slug}`,
-                title: `${entry.title}: ${entry.views} ${entry.views === 1 ? 'read' : 'reads'}`,
-              }))}
-              gutter="36%"
-              emptyText="Nothing has been read yet."
             />
           </ChartFrame>
 
