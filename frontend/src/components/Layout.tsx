@@ -216,7 +216,25 @@ export function Layout() {
     <div
       data-shell
       className={cn(
-        'flex bg-background',
+        /**
+         * `relative` is what makes the clip work.
+         *
+         * The shell is a fixed frame: `h-screen` with `overflow-hidden`,
+         * and the panel inside it is the thing that scrolls. But an
+         * absolutely positioned descendant is only clipped by an
+         * ancestor if that ancestor is its containing block. Without
+         * `relative` here, the containing block is the initial
+         * containing block, the shell's `overflow-hidden` does not
+         * reach it, and it escapes the frame.
+         *
+         * The one that escaped was Tailwind's `sr-only`, which is
+         * `position: absolute`: the screen-reader label inside an
+         * icon-only button of a segmented control. It sat at the flow
+         * position of the control, well below the fold, and the window
+         * grew a scrollbar of its own to reach it. Two scrollbars, one
+         * of them moving the whole frame.
+         */
+        'relative flex bg-background',
         reading ? 'min-h-screen' : 'h-screen overflow-hidden',
       )}
     >
