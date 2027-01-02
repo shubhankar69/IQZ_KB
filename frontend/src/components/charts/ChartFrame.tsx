@@ -107,6 +107,7 @@ export function ChartFrame({
   table,
   actions,
   loading = false,
+  className,
   children,
 }: {
   title: string;
@@ -121,12 +122,24 @@ export function ChartFrame({
    * which is a different fact from a chart whose data has not arrived.
    */
   loading?: boolean;
+  /**
+   * Classes for the frame itself.
+   *
+   * The frame is the panel on the page, so the page decides how wide
+   * it is and where it sits. The frame decides what is inside it.
+   */
+  className?: string;
   children: ReactNode;
 }) {
   const [asTable, setAsTable] = useState(false);
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-card border border-border bg-card">
+    <section
+      className={cn(
+        'flex flex-col overflow-hidden rounded-card border border-border bg-card',
+        className,
+      )}
+    >
       <div className="flex items-baseline gap-3 border-b border-border bg-surface px-4 py-2.5">
         <h2 className="shrink-0 text-xs font-semibold text-foreground">{title}</h2>
         {description && (

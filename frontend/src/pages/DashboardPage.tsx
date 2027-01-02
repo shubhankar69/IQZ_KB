@@ -75,6 +75,16 @@ function bucketColumnName(bucket: DashboardBucket): string {
   return bucket === 'month' ? 'Month' : 'Day';
 }
 
+/**
+ * How a panel takes its place on the page.
+ *
+ * A panel is half the width of a wide screen and grows into whatever
+ * is left of its row, so a row that holds a single panel holds it
+ * across the whole row. Below the wide breakpoint the panels are
+ * full width, one above the other, as they were.
+ */
+const PANEL = 'min-w-0 grow basis-full xl:basis-[calc(50%_-_0.625rem)]';
+
 export function DashboardPage() {
   const { user } = useSession();
   const [range, setRange] = useState<DashboardRange>('30d');
@@ -325,234 +335,249 @@ export function DashboardPage() {
       {/*
         The trends. Every panel describes the corpus, and the corpus
         a reader can see is the one their grants reach.
+
+        The panels are laid out in a flow rather than in a fixed grid
+        of columns, because the number of them depends on the role
+        and a grid leaves a hole where the odd one out stands. A
+        panel takes half the width of a wide screen and grows into
+        whatever is left of the row, so the last panel of an odd
+        count fills the row rather than sitting beside nothing.
       */}
-      <div className="grid gap-5 xl:grid-cols-2">
-          {/*
-            The rankings come first.
+      <div className="flex flex-wrap gap-5">
+        {/*
+          The rankings come first.
 
-            They are the two answers a reader opens the dashboard
-            for: who is putting the work in, and what is being read.
-            The panels below them are the trends behind those
-            answers.
+          They are the two answers a reader opens the dashboard
+          for: who is putting the work in, and what is being read.
+          The panels below them are the trends behind those
+          answers.
 
-            Who is putting the work in is a measurement of the
-            contributors, and a reader is not one, so the first of
-            the two is for the people who write.
-          */}
-          {!readsOnly && (
-            <ChartFrame
-              title="Top contributors"
-              loading={contributors.isLoading}
-              description={`who published the most, ${rangeLabel}`}
-              table={{
-                columns: ['Person', 'Published'],
-                rows: (contributors.data?.people ?? []).map((entry) => [
-                  entry.displayName,
-                  entry.publishedCount,
-                ]),
-              }}
-            >
-              <RankedBarChart
-                rows={(contributors.data?.people ?? []).map((entry) => ({
-                  id: entry.id,
-                  label: entry.displayName,
-                  value: entry.publishedCount,
-                  title: `${entry.displayName}: ${entry.publishedCount} published ${
-                    entry.publishedCount === 1 ? 'article' : 'articles'
-                  }`,
-                }))}
-                emptyText={`Nobody published an article ${rangeLabel}.`}
-              />
-            </ChartFrame>
-          )}
-
+          Who is putting the work in is a measurement of the
+          contributors, and a reader is not one, so the first of
+          the two is for the people who write.
+        */}
+        {!readsOnly && (
           <ChartFrame
-            title="Most read"
-            loading={readership.isLoading}
-            description={`what was read, ${rangeLabel}`}
+            className={PANEL}
+            title="Top contributors"
+            loading={contributors.isLoading}
+            description={`who published the most, ${rangeLabel}`}
             table={{
-              columns: ['Article', 'Reads', 'Confirmed'],
-              rows: (readership.data?.articles ?? []).map((entry) => [
-                {
-                  text: entry.title,
-                  href: `/articles/${entry.slug}`,
-                },
-                entry.views,
-                entry.verificationRate === null
-                  ? 'not verified'
-                  : formatPercent(entry.verificationRate),
+              columns: ['Person', 'Published'],
+              rows: (contributors.data?.people ?? []).map((entry) => [
+                entry.displayName,
+                entry.publishedCount,
               ]),
             }}
           >
-            {/*
-              The names here are sentences, not names, so the column
-              of them is wide and each title is cut to its opening
-              words: the reader is reading the titles, and four words
-              of a title say what the article is about. The rest of
-              the title is in the hover and in the table.
-
-              The cut is also why the rows carry their slug: two
-              articles may begin with the same four words, and a
-              chart that keyed its rows by the cut title would give
-              them the same key and lose one of them.
-            */}
             <RankedBarChart
-              rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
-                id: entry.slug,
-                label: firstWords(entry.title),
-                value: entry.views,
-                href: `/articles/${entry.slug}`,
-                title: `${entry.title}: ${entry.views} ${entry.views === 1 ? 'read' : 'reads'}`,
+              rows={(contributors.data?.people ?? []).map((entry) => ({
+                id: entry.id,
+                label: entry.displayName,
+                value: entry.publishedCount,
+                title: `${entry.displayName}: ${entry.publishedCount} published ${
+                  entry.publishedCount === 1 ? 'article' : 'articles'
+                }`,
               }))}
-              gutter="36%"
-              emptyText="Nothing has been read yet."
+              emptyText={`Nobody published an article ${rangeLabel}.`}
             />
           </ChartFrame>
+        )}
 
+        <ChartFrame
+          className={PANEL}
+          title="Most read"
+          loading={readership.isLoading}
+          description={`what was read, ${rangeLabel}`}
+          table={{
+            columns: ['Article', 'Reads', 'Confirmed'],
+            rows: (readership.data?.articles ?? []).map((entry) => [
+              {
+                text: entry.title,
+                href: `/articles/${entry.slug}`,
+              },
+              entry.views,
+              entry.verificationRate === null
+                ? 'not verified'
+                : formatPercent(entry.verificationRate),
+            ]),
+          }}
+        >
           {/*
-            How much has been written, and how fast.
-            It is a measure of the people who write, so it is not on
-            a reader's dashboard: a reader is not waiting for the
-            corpus to grow.
+            The names here are sentences, not names, so the column
+            of them is wide and each title is cut to its opening
+            words: the reader is reading the titles, and four words
+            of a title say what the article is about. The rest of
+            the title is in the hover and in the table.
+
+            The cut is also why the rows carry their slug: two
+            articles may begin with the same four words, and a
+            chart that keyed its rows by the cut title would give
+            them the same key and lose one of them.
           */}
-          {!readsOnly && (
-            <ChartFrame
-              title="Articles written"
-              description={rangeLabel}
-              series={written}
-              loading={series.isLoading}
-              table={{
-                columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Written', 'Published'],
-                rows: (series.data?.points ?? []).map((point) => [
-                  formatBucketLabel(point.at, series.data!.bucket),
-                  point.articlesCreated,
-                  point.articlesPublished,
-                ]),
-              }}
-            >
-              <LineChart
-                series={written}
-                points={pointsFor(['articlesCreated', 'articlesPublished'])}
-                description="The articles written and published, over time."
-                formatValue={formatCompact}
-              />
-            </ChartFrame>
-          )}
+          <RankedBarChart
+            rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
+              id: entry.slug,
+              label: firstWords(entry.title),
+              value: entry.views,
+              href: `/articles/${entry.slug}`,
+              title: `${entry.title}: ${entry.views} ${entry.views === 1 ? 'read' : 'reads'}`,
+            }))}
+            gutter="36%"
+            emptyText="Nothing has been read yet."
+          />
+        </ChartFrame>
 
+        {/*
+          How much has been written, and how fast.
+          It is a measure of the people who write, so it is not on
+          a reader's dashboard: a reader is not waiting for the
+          corpus to grow.
+        */}
+        {!readsOnly && (
           <ChartFrame
-            title="Searches"
-            loading={series.isLoading}
-            description={
-              seesEveryRow ? `everybody's searches, ${rangeLabel}` : `your searches, ${rangeLabel}`
-            }
-            series={searched}
-            table={{
-              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Searches', 'Found nothing'],
-              rows: (series.data?.points ?? []).map((point) => [
-                formatBucketLabel(point.at, series.data!.bucket),
-                point.searches,
-                point.zeroResultSearches,
-              ]),
-            }}
-          >
-            <LineChart
-              series={searched}
-              points={pointsFor(['searches', 'zeroResultSearches'], searchCoveredFrom)}
-              description="The searches made and the searches that found nothing, over time."
-              formatValue={formatCompact}
-            />
-          </ChartFrame>
-
-          <ChartFrame
-            title="Readers"
-            loading={series.isLoading}
+            className={PANEL}
+            title="Articles written"
             description={rangeLabel}
+            series={written}
+            loading={series.isLoading}
             table={{
-              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Reads'],
+              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Written', 'Published'],
               rows: (series.data?.points ?? []).map((point) => [
                 formatBucketLabel(point.at, series.data!.bucket),
-                point.views,
+                point.articlesCreated,
+                point.articlesPublished,
               ]),
             }}
           >
             <LineChart
-              series={read}
-              points={pointsFor(['views'])}
-              description="The articles read, over time."
+              series={written}
+              points={pointsFor(['articlesCreated', 'articlesPublished'])}
+              description="The articles written and published, over time."
               formatValue={formatCompact}
             />
           </ChartFrame>
+        )}
 
-          {/*
-            The verdicts people gave about the fixes.
-            A verdict is a thing a contributor gives and a reader
-            cannot give, so the tally is a measure of the
-            contributors' work. The rate is still on the "Most read"
-            panel, beside the article it belongs to.
-          */}
-          {!readsOnly && (
-            <ChartFrame
-              title="How the fixes are holding"
-              loading={summary.isLoading}
-              description={`the verdicts people gave, ${rangeLabel}`}
-              table={{
-                columns: ['Verdict', 'Count'],
-                rows: summary.data
-                  ? [
-                      ['Worked', summary.data.verification.worked],
-                      ["Didn't work", summary.data.verification.didNotWork],
-                      ['Different cause', summary.data.verification.differentCause],
-                    ]
-                  : [],
-              }}
-            >
-              <RankedBarChart
-                rows={[
-                  { id: 'worked', label: 'Worked', value: summary.data?.verification.worked ?? 0 },
-                  {
-                    id: 'did-not-work',
-                    label: "Didn't work",
-                    value: summary.data?.verification.didNotWork ?? 0,
-                  },
-                  {
-                    id: 'different-cause',
-                    label: 'Different cause',
-                    value: summary.data?.verification.differentCause ?? 0,
-                  },
-                ]}
-                emptyText="Nobody has verified a fix yet."
-              />
-            </ChartFrame>
-          )}
+        <ChartFrame
+          className={PANEL}
+          title="Searches"
+          loading={series.isLoading}
+          description={
+            seesEveryRow ? `everybody's searches, ${rangeLabel}` : `your searches, ${rangeLabel}`
+          }
+          series={searched}
+          table={{
+            columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Searches', 'Found nothing'],
+            rows: (series.data?.points ?? []).map((point) => [
+              formatBucketLabel(point.at, series.data!.bucket),
+              point.searches,
+              point.zeroResultSearches,
+            ]),
+          }}
+        >
+          <LineChart
+            series={searched}
+            points={pointsFor(['searches', 'zeroResultSearches'], searchCoveredFrom)}
+            description="The searches made and the searches that found nothing, over time."
+            formatValue={formatCompact}
+          />
+        </ChartFrame>
 
-          {/*
-            Where the taxonomy is thin.
-            The counts are of the articles the caller may see, so the
-            panel describes the corpus the rest of the page describes.
-            A contributor files their articles under tags, so a thin
-            tag is a gap they can fill. A reader cannot, so the panel
-            is not theirs.
-          */}
-          {canWrite && (
-            <ChartFrame
-              title="Tag coverage"
-              loading={coverage.isLoading}
-              description="the thinnest tags first"
-              table={{
-                columns: ['Tag', 'Articles'],
-                rows: thinTags.map((entry) => [entry.tagName, entry.articleCount]),
-              }}
-            >
-              <BarChart
-                rows={thinTags.map((entry) => ({
-                  label: entry.tagName,
-                  value: entry.articleCount,
-                }))}
-                color="var(--color-chart-1)"
-                emptyText="No tags yet."
-              />
-            </ChartFrame>
-          )}
+        <ChartFrame
+          className={PANEL}
+          title="Readers"
+          loading={series.isLoading}
+          description={rangeLabel}
+          table={{
+            columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Reads'],
+            rows: (series.data?.points ?? []).map((point) => [
+              formatBucketLabel(point.at, series.data!.bucket),
+              point.views,
+            ]),
+          }}
+        >
+          <LineChart
+            series={read}
+            points={pointsFor(['views'])}
+            description="The articles read, over time."
+            formatValue={formatCompact}
+          />
+        </ChartFrame>
+
+        {/*
+          The verdicts people gave about the fixes.
+          A verdict is a thing a contributor gives and a reader
+          cannot give, so the tally is a measure of the
+          contributors' work. The rate is still on the "Most read"
+          panel, beside the article it belongs to.
+        */}
+        {!readsOnly && (
+          <ChartFrame
+            className={PANEL}
+            title="How the fixes are holding"
+            loading={summary.isLoading}
+            description={`the verdicts people gave, ${rangeLabel}`}
+            table={{
+              columns: ['Verdict', 'Count'],
+              rows: summary.data
+                ? [
+                    ['Worked', summary.data.verification.worked],
+                    ["Didn't work", summary.data.verification.didNotWork],
+                    ['Different cause', summary.data.verification.differentCause],
+                  ]
+                : [],
+            }}
+          >
+            <RankedBarChart
+              rows={[
+                { id: 'worked', label: 'Worked', value: summary.data?.verification.worked ?? 0 },
+                {
+                  id: 'did-not-work',
+                  label: "Didn't work",
+                  value: summary.data?.verification.didNotWork ?? 0,
+                },
+                {
+                  id: 'different-cause',
+                  label: 'Different cause',
+                  value: summary.data?.verification.differentCause ?? 0,
+                },
+              ]}
+              emptyText="Nobody has verified a fix yet."
+            />
+          </ChartFrame>
+        )}
+
+        {/*
+          Where the taxonomy is thin.
+          The counts are of the articles the caller may see, so the
+          panel describes the corpus the rest of the page describes.
+          A contributor files their articles under tags, so a thin
+          tag is a gap they can fill. A reader cannot, so the panel
+          is not theirs.
+        */}
+        {canWrite && (
+          <ChartFrame
+            className={PANEL}
+            title="Tag coverage"
+            loading={coverage.isLoading}
+            description="the thinnest tags first"
+            table={{
+              columns: ['Tag', 'Articles'],
+              rows: thinTags.map((entry) => [entry.tagName, entry.articleCount]),
+            }}
+          >
+            <BarChart
+              rows={thinTags.map((entry) => ({
+                label: entry.tagName,
+                value: entry.articleCount,
+              }))}
+              color="var(--color-chart-1)"
+              emptyText="No tags yet."
+              columns={2}
+            />
+          </ChartFrame>
+        )}
       </div>
 
       {/*

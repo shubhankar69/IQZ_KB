@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { cn } from '../../lib/cn';
 import { largest } from './chart-scale';
 
 /**
@@ -29,11 +30,23 @@ export function BarChart({
   color = 'var(--color-chart-1)',
   formatValue = (value) => String(value),
   emptyText = 'Nothing to show yet.',
+  columns = 1,
 }: {
   rows: BarChartRow[];
   color?: string;
   formatValue?: (value: number) => string;
   emptyText?: string;
+  /**
+   * How many columns the rows are laid out in.
+   *
+   * A list of names is wide and shallow: the names are read down a
+   * column rather than across a page, and a panel given the whole
+   * width of a row would otherwise carry one very long bar per row
+   * and a great deal of nothing beside it. Two columns put the rows
+   * side by side, and the panel reads as a list rather than as a
+   * stretched one.
+   */
+  columns?: 1 | 2;
 }) {
   if (rows.length === 0) {
     return <p className="py-2 text-2xs text-muted-foreground italic">{emptyText}</p>;
@@ -42,12 +55,14 @@ export function BarChart({
   const top = largest(rows.map((row) => row.value));
 
   return (
-    <ul className="space-y-2.5">
+    <ul
+      className={cn(columns === 2 ? 'columns-2 gap-2.5 gap-x-6' : 'space-y-2.5')}
+    >
       {rows.map((row) => {
         const width = top > 0 ? Math.max((row.value / top) * 100, 1.5) : 0;
 
         return (
-          <li key={`${row.label}-${row.value}`}>
+          <li key={`${row.label}-${row.value}`} className="break-inside-avoid">
             <div className="flex items-baseline justify-between gap-3">
               {row.href ? (
                 <Link

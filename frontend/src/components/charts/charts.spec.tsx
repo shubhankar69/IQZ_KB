@@ -176,6 +176,33 @@ describe('the bar chart', () => {
 
     expect(link.getAttribute('href')).toBe('/articles/x');
   });
+
+  /**
+   * A list of names in a panel that has the whole width of a row is
+   * a list of names with a great deal of nothing beside them, so the
+   * rows go into two columns.
+   */
+  it('lays the rows out in two columns when it is asked to', () => {
+    const { container } = render(
+      <BarChart
+        rows={[
+          { label: 'Liquibase', value: 5 },
+          { label: 'Spring', value: 4 },
+        ]}
+        columns={2}
+      />,
+    );
+
+    expect(container.querySelector('ul')?.className).toContain('columns-2');
+  });
+
+  it('keeps the rows in one column otherwise', () => {
+    const { container } = render(
+      <BarChart rows={[{ label: 'Liquibase', value: 5 }]} />,
+    );
+
+    expect(container.querySelector('ul')?.className).not.toContain('columns-2');
+  });
 });
 
 describe('the ranked bars', () => {

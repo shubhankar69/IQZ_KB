@@ -1212,6 +1212,23 @@ describe('shell smoke test', () => {
     }
   });
 
+  /**
+   * The panels are laid out in a flow rather than in a fixed grid of
+   * columns, because the number of them depends on the role and a
+   * grid leaves a hole where the odd one out stands. A panel grows
+   * into whatever is left of its row, so the last panel of an odd
+   * count fills the row rather than sitting beside nothing.
+   */
+  it('lays the panels out so that none of them stands beside nothing', async () => {
+    renderRoute(<DashboardPage />, '/dashboard');
+    await waitFor(() => expect(screen.getByText('Top contributors')).toBeTruthy());
+
+    const frames = [...document.querySelectorAll('section.flex.flex-col')];
+
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames.every((frame) => frame.className.includes('grow'))).toBe(true);
+  });
+
   it('renders the unmet demand page', async () => {
     renderRoute(<UnmetDemandPage />, '/unmet');
     await waitFor(() => expect(screen.getAllByText('pool exhausted').length).toBeGreaterThan(0));
