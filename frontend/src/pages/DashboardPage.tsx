@@ -336,7 +336,7 @@ export function DashboardPage() {
           <ChartFrame
             title="How the fixes are holding"
             loading={summary.isLoading}
-            description="the verdicts people gave"
+            description={`the verdicts people gave, ${rangeLabel}`}
             table={{
               columns: ['Verdict', 'Count'],
               rows: summary.data
@@ -348,7 +348,7 @@ export function DashboardPage() {
                 : [],
             }}
           >
-            <BarChart
+            <RankedBarChart
               rows={[
                 { label: 'Worked', value: summary.data?.verification.worked ?? 0 },
                 { label: "Didn't work", value: summary.data?.verification.didNotWork ?? 0 },
@@ -357,7 +357,6 @@ export function DashboardPage() {
                   value: summary.data?.verification.differentCause ?? 0,
                 },
               ]}
-              color="var(--color-chart-1)"
               emptyText="Nobody has verified a fix yet."
             />
           </ChartFrame>

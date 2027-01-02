@@ -143,6 +143,12 @@ export class DashboardRepository {
    * pieces. The scopes are carried into the statement as they are: the
    * articles by the rule in `db/visibility.ts`, the searches by the rule
    * above, and the secret articles by the rule in the articles module.
+   *
+   * The window is carried in the same way. The things that happened
+   * inside it are counted inside it: the searches, the reads and the
+   * verdicts. The things that are the state of the corpus rather than
+   * an event in it are counted as they are, because "the articles in
+   * circulation" is a fact about now and not about the window.
    */
   async summary(user: AuthenticatedUser, from: Date): Promise<DashboardSummaryRow> {
     const scope = articleClause(user, 'a');
@@ -202,6 +208,7 @@ export class DashboardRepository {
             count(*) FILTER (WHERE v.outcome = 'different_cause'::verification_outcome)::int AS different_cause
           FROM verifications v
           WHERE v.deleted_at IS NULL
+            AND v.created_at >= ${from}
             AND EXISTS (SELECT 1 FROM scoped s WHERE s.id = v.article_id)
         )
         SELECT
