@@ -8,6 +8,7 @@ import { exchangeSession } from '../lib/session';
 import { rememberReturnPath, takeReturnPath } from '../lib/return-path';
 import { deriveCodeChallenge, generateCodeVerifier } from '../lib/pkce';
 import { extractUserFromToken } from '../lib/token';
+import { useTheme } from '../lib/theme';
 
 const STATE_KEY = 'iqz-kb-oauth-state';
 const VERIFIER_KEY = 'iqz-kb-pkce-verifier';
@@ -42,6 +43,16 @@ export function LoginPage() {
   const setSession = useAuthStore((state) => state.setSession);
   const location = useLocation();
   const navigate = useNavigate();
+
+  /**
+   * The theme is applied here as well as in the shell.
+   *
+   * The theme is set by a hook on the page that carries it, and the
+   * sign-in page is outside the shell: a reader whose system is dark
+   * would get a bright white sign-in page and a dark app the moment
+   * they were through it.
+   */
+  useTheme();
 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
