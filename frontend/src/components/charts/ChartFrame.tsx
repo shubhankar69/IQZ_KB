@@ -182,7 +182,7 @@ export function ChartFrame({
         beside it is in the other reading: the table takes the extra
         rather than the card showing a strip of empty space under it.
       */}
-      <div className="relative grow">
+      <div className="relative flex grow flex-col">
         {loading ? (
           <div className="p-4">
             <p className="py-6 text-center text-2xs text-muted-foreground italic">Loading…</p>
@@ -196,9 +196,13 @@ export function ChartFrame({
               gives the frame its height. It is hidden from a screen
               reader too, or the reader would hear the chart and the
               table of the same numbers one after the other.
+
+              It fills the body as well, so that a chart which can be
+              spread over the height it is given does so, rather than
+              leaving a strip of empty card under the last mark.
             */}
             <div
-              className={cn('p-4', asTable && 'invisible')}
+              className={cn('flex-1 p-4', asTable && 'invisible')}
               aria-hidden={asTable ? true : undefined}
             >
               {children}

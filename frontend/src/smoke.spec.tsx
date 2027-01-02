@@ -1116,12 +1116,19 @@ describe('shell smoke test', () => {
 
   /**
    * Who put the most articles into circulation, over the window.
+   *
+   * The count is the length of the bar, read against the scale on the
+   * axis, rather than a number written beside every row.
    */
   it('lists the people who published the most articles', async () => {
     renderRoute(<DashboardPage />, '/dashboard');
     await waitFor(() => expect(screen.getByText('Top contributors')).toBeTruthy());
     await waitFor(() => expect(screen.getAllByText('Grace Hopper').length).toBeGreaterThan(0));
-    expect(screen.getAllByText('12').length).toBeGreaterThan(0);
+
+    const bars = [...document.querySelectorAll('[data-bar]')] as HTMLElement[];
+
+    expect(bars.length).toBeGreaterThan(0);
+    expect(Number.parseFloat(bars[0]!.style.width)).toBeGreaterThan(0);
   });
 
   /**

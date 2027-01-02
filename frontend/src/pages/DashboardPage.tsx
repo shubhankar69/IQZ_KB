@@ -16,7 +16,7 @@ import { StatTile } from '../components/charts/StatTile';
 import { ChartFrame, seriesColor, type ChartSeries } from '../components/charts/ChartFrame';
 import { LineChart } from '../components/charts/LineChart';
 import { BarChart } from '../components/charts/BarChart';
-import { ContributorList } from '../components/charts/ContributorList';
+import { RankedBarChart } from '../components/charts/RankedBarChart';
 import { formatBucketLabel, formatCompact, formatPercent } from '../lib/format';
 
 /**
@@ -374,10 +374,14 @@ export function DashboardPage() {
               ]),
             }}
           >
-            <ContributorList
-              people={contributors.data?.people ?? []}
-              buckets={contributors.data?.buckets ?? []}
-              bucket={contributors.data?.bucket ?? bucket}
+            <RankedBarChart
+              rows={(contributors.data?.people ?? []).map((entry) => ({
+                label: entry.displayName,
+                value: entry.publishedCount,
+                title: `${entry.displayName}: ${entry.publishedCount} published ${
+                  entry.publishedCount === 1 ? 'article' : 'articles'
+                }`,
+              }))}
               emptyText={`Nobody published an article ${rangeLabel}.`}
             />
           </ChartFrame>

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ChartFrame, seriesColor, type ChartSeries } from './ChartFrame';
 import { LineChart } from './LineChart';
 import { BarChart } from './BarChart';
-import { ContributorList } from './ContributorList';
+import { RankedBarChart } from './RankedBarChart';
 import { StatTile } from './StatTile';
 import { axisTicks, niceCeiling, position } from './chart-scale';
 
@@ -178,38 +178,59 @@ describe('the bar chart', () => {
   });
 });
 
-describe('the contributors list', () => {
-  const people = [
-    { id: 'u1', displayName: 'Grace Hopper', publishedCount: 12, counts: [7, 5] },
-    { id: 'u2', displayName: 'Ada Lovelace', publishedCount: 5, counts: [0, 5] },
+describe('the ranked bars', () => {
+  const rows = [
+    { label: 'Grace Hopper', value: 10 },
+    { label: 'Ada Lovelace', value: 4 },
   ];
 
-  const buckets = ['2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'];
-
-  it('shows the name and the count', () => {
-    render(<ContributorList people={people} buckets={buckets} bucket="day" />);
+  it('names every row', () => {
+    render(<RankedBarChart rows={rows} />);
 
     expect(screen.getByText('Grace Hopper')).toBeTruthy();
-    expect(screen.getByText('12')).toBeTruthy();
     expect(screen.getByText('Ada Lovelace')).toBeTruthy();
-    expect(screen.getByText('5')).toBeTruthy();
   });
 
   /**
-   * One mark per bucket, so the strip says when as well as how much.
+   * The scale is on the axis rather than beside every bar: ten
+   * numbers written beside ten bars is a list, and the ranking is
+   * what the reader came for.
    */
-  it('draws one mark per bucket', () => {
-    const { container } = render(
-      <ContributorList people={people} buckets={buckets} bucket="day" />,
+  it('marks the scale on the axis', () => {
+    render(<RankedBarChart rows={rows} />);
+
+    expect(screen.getByText('0')).toBeTruthy();
+    expect(screen.getByText('10')).toBeTruthy();
+  });
+
+  /**
+   * The length of the bar is the value, read off the scale.
+   */
+  it('draws the bars to the scale', () => {
+    const { container } = render(<RankedBarChart rows={rows} />);
+
+    const bars = [...container.querySelectorAll('[data-bar]')] as HTMLElement[];
+    const widths = bars.map((bar) => Number.parseFloat(bar.style.width));
+
+    expect(bars).toHaveLength(2);
+    expect(widths[0]).toBe(100);
+    expect(widths[1]).toBe(40);
+  });
+
+  it('leads a name to its article', () => {
+    render(
+      <MemoryRouter>
+        <RankedBarChart rows={[{ label: 'Connection pool exhausted', value: 92, href: '/articles/x' }]} />
+      </MemoryRouter>,
     );
 
-    const marks = container.querySelectorAll('.bg-chart-1');
+    const link = screen.getByText('Connection pool exhausted');
 
-    expect(marks).toHaveLength(4);
+    expect(link.getAttribute('href')).toBe('/articles/x');
   });
 
   it('says so when nobody published anything in the window', () => {
-    render(<ContributorList people={[]} buckets={buckets} bucket="day" />);
+    render(<RankedBarChart rows={[]} emptyText="Nobody has published an article." />);
 
     expect(screen.getByText(/Nobody has published an article/)).toBeTruthy();
   });
