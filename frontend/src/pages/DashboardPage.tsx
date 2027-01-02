@@ -52,6 +52,18 @@ const BUCKET_OPTIONS: Array<{ value: DashboardBucket; label: string }> = [
   { value: 'month', label: 'Month' },
 ];
 
+/**
+ * The name of the column the buckets are in.
+ *
+ * The column holds days or months, and the reader has chosen which,
+ * so the column says which. "Bucket" is the name of the machinery
+ * rather than of what is in it, and a table read by a person is better
+ * for saying "Day".
+ */
+function bucketColumnName(bucket: DashboardBucket): string {
+  return bucket === 'month' ? 'Month' : 'Day';
+}
+
 export function DashboardPage() {
   const { user } = useSession();
   const [range, setRange] = useState<DashboardRange>('30d');
@@ -259,7 +271,7 @@ export function DashboardPage() {
             series={written}
             loading={series.isLoading}
             table={{
-              columns: ['Bucket', 'Written', 'Published'],
+              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Written', 'Published'],
               rows: (series.data?.points ?? []).map((point) => [
                 formatBucketLabel(point.at, series.data!.bucket),
                 point.articlesCreated,
@@ -285,7 +297,7 @@ export function DashboardPage() {
             }
             series={searched}
             table={{
-              columns: ['Bucket', 'Searches', 'Found nothing'],
+              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Searches', 'Found nothing'],
               rows: (series.data?.points ?? []).map((point) => [
                 formatBucketLabel(point.at, series.data!.bucket),
                 point.searches,
@@ -306,7 +318,7 @@ export function DashboardPage() {
             loading={series.isLoading}
             description={rangeLabel}
             table={{
-              columns: ['Bucket', 'Reads'],
+              columns: [bucketColumnName(series.data?.bucket ?? bucket), 'Reads'],
               rows: (series.data?.points ?? []).map((point) => [
                 formatBucketLabel(point.at, series.data!.bucket),
                 point.views,
@@ -377,7 +389,10 @@ export function DashboardPage() {
             table={{
               columns: ['Article', 'Reads', 'Confirmed'],
               rows: (readership.data?.articles ?? []).map((entry) => [
-                entry.title,
+                {
+                  text: entry.title,
+                  href: `/articles/${entry.slug}`,
+                },
                 entry.views,
                 entry.verificationRate === null
                   ? 'not verified'

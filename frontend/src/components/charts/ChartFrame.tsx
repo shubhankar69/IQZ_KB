@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { BarChart, Table } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { Segmented } from '../ui/segmented';
@@ -32,11 +33,21 @@ export interface ChartSeries {
 }
 
 /**
+ * One cell of the table.
+ *
+ * A cell holds a value, and a value may be a link: the name of an
+ * article leads to the article, in the chart and in the table alike.
+ * The same data read two ways should take the reader to the same place
+ * either way.
+ */
+export type ChartCell = string | number | { text: string; href: string };
+
+/**
  * The table a chart can be read as.
  */
 export interface ChartTable {
   columns: string[];
-  rows: Array<Array<string | number>>;
+  rows: Array<Array<ChartCell>>;
 }
 
 /**
@@ -115,7 +126,7 @@ export function ChartFrame({
   const [asTable, setAsTable] = useState(false);
 
   return (
-    <section className="overflow-hidden rounded-card border border-border bg-card">
+    <section className="flex flex-col overflow-hidden rounded-card border border-border bg-card">
       <div className="flex items-baseline gap-3 border-b border-border bg-surface px-4 py-2.5">
         <h2 className="shrink-0 text-xs font-semibold text-foreground">{title}</h2>
         {description && (
@@ -139,53 +150,118 @@ export function ChartFrame({
         </div>
       </div>
 
-      {series && series.length >= 2 && (
+      {/*
+        The legend is the key to the colours.
+
+        It is only needed where there are colours to key: the table
+        has none, and its columns are named in the table itself, so
+        the key would be pointing at nothing.
+      */}
+      {!asTable && series && series.length >= 2 && (
         <div className="border-b border-border px-4 py-2">
           <Legend series={series} />
         </div>
       )}
 
-      <div className={cn('p-4', asTable && 'p-0')}>
+      {/*
+        The body of the frame.
+
+        The chart is the frame's size. The table is drawn over the
+        chart's room rather than beside it, so that the two ways of
+        reading the same numbers take the same space: the frame does
+        not change size when the reader switches, and neither does the
+        panel beside it.
+
+        A table that grew to the length of its rows made the frame
+        three times as tall, stretched the panel next to it to match,
+        and pushed the rest of the dashboard down the page. The table
+        scrolls inside the chart's height instead.
+
+        The body grows to fill the frame when the frame is given more
+        room than it asked for, which is what happens when the panel
+        beside it is in the other reading: the table takes the extra
+        rather than the card showing a strip of empty space under it.
+      */}
+      <div className="relative grow">
         {loading ? (
-          <p className="py-6 text-center text-2xs text-muted-foreground italic">Loading…</p>
-        ) : asTable && table ? (
-          <table className="w-full text-2xs">
-            <thead>
-              <tr className="border-b border-border">
-                {table.columns.map((column, index) => (
-                  <th
-                    key={column}
-                    scope="col"
-                    className={cn(
-                      'px-4 py-2 font-semibold text-muted-foreground',
-                      index === 0 ? 'text-left' : 'text-right',
-                    )}
-                  >
-                    {column}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {table.rows.map((row, rowIndex) => (
-                <tr key={rowIndex} className="border-b border-border last:border-b-0">
-                  {row.map((cell, cellIndex) => (
-                    <td
-                      key={cellIndex}
-                      className={cn(
-                        'px-4 py-1.5 text-foreground',
-                        cellIndex === 0 ? 'text-left' : 'tabular text-right',
-                      )}
-                    >
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="p-4">
+            <p className="py-6 text-center text-2xs text-muted-foreground italic">Loading…</p>
+          </div>
         ) : (
-          children
+          <>
+            {/*
+              The chart stays on the page under the table.
+
+              It is hidden rather than removed, because it is what
+              gives the frame its height. It is hidden from a screen
+              reader too, or the reader would hear the chart and the
+              table of the same numbers one after the other.
+            */}
+            <div
+              className={cn('p-4', asTable && 'invisible')}
+              aria-hidden={asTable ? true : undefined}
+            >
+              {children}
+            </div>
+
+            {asTable && table && (
+              <div className="absolute inset-0 overflow-y-auto bg-card">
+                <table className="w-full text-2xs">
+                  <thead>
+                    <tr className="border-b border-border">
+                      {table.columns.map((column, index) => (
+                        <th
+                          key={column}
+                          scope="col"
+                          className={cn(
+                            /*
+                             * The head of the table stays put while the
+                             * body of it is scrolled, so that the
+                             * numbers keep their names.
+                             *
+                             * It is labelled the way the console labels
+                             * everything else that is a heading and not
+                             * a value, because a column of names and a
+                             * column of numbers set the same way are
+                             * two things a reader has to read the shape
+                             * of to tell apart.
+                             */
+                            'micro-label sticky top-0 bg-surface px-4 py-2',
+                            index === 0 ? 'text-left' : 'text-right',
+                          )}
+                        >
+                          {column}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {table.rows.map((row, rowIndex) => (
+                      <tr key={rowIndex} className="border-b border-border last:border-b-0">
+                        {row.map((cell, cellIndex) => (
+                          <td
+                            key={cellIndex}
+                            className={cn(
+                              'px-4 py-1.5 text-foreground',
+                              cellIndex === 0 ? 'text-left' : 'tabular text-right',
+                            )}
+                          >
+                            {typeof cell === 'object' ? (
+                              <Link to={cell.href} className="text-primary hover:underline">
+                                {cell.text}
+                              </Link>
+                            ) : (
+                              cell
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

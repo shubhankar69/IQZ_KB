@@ -282,6 +282,33 @@ describe('the frame', () => {
     expect(screen.getAllByText('Jan 1').length).toBeGreaterThan(0);
     expect(screen.getByText('2')).toBeTruthy();
   });
+
+  /**
+   * The table is the other way of reading the chart, so a name that
+   * leads somewhere in the chart leads somewhere in the table too.
+   */
+  it('links a name that leads somewhere', () => {
+    render(
+      <MemoryRouter>
+        <ChartFrame
+          title="Most read"
+          table={{
+            columns: ['Article', 'Reads'],
+            rows: [[{ text: 'PDF export times out', href: '/articles/pdf-export' }, 482]],
+          }}
+        >
+          <svg />
+        </ChartFrame>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
+
+    const link = screen.getByRole('link', { name: 'PDF export times out' });
+
+    expect(link.getAttribute('href')).toBe('/articles/pdf-export');
+    expect(screen.getByText('482')).toBeTruthy();
+  });
 });
 
 describe('the tile', () => {
