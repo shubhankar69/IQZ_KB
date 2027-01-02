@@ -39,8 +39,10 @@ export interface RankedBarRow {
  * Wide enough for the longest name in the console and no wider: the
  * names are the labels of the rows, and a label column that takes a
  * third of the card is a third of the card the bars do not get.
+ *
+ * A card whose names are long says so for itself.
  */
-const GUTTER = 132;
+const GUTTER = '132px';
 
 /**
  * The gap between the names and the plot.
@@ -52,6 +54,7 @@ export function RankedBarChart({
   color = 'var(--color-chart-1)',
   formatValue = (value) => String(value),
   emptyText = 'Nothing to show yet.',
+  gutter = GUTTER,
 }: {
   /** The rows, largest first. */
   rows: RankedBarRow[];
@@ -61,6 +64,15 @@ export function RankedBarChart({
   formatValue?: (value: number) => string;
   /** What is said when there is nothing to show. */
   emptyText?: string;
+  /**
+   * The width of the column of names.
+   *
+   * A card of names that are a word long needs a narrow column, and a
+   * card of names that are a sentence long needs a wide one: the
+   * names are what the reader is reading, and they are not worth
+   * cutting to give the bars more room.
+   */
+  gutter?: string;
 }) {
   if (rows.length === 0) {
     return <p className="py-2 text-2xs text-muted-foreground italic">{emptyText}</p>;
@@ -70,7 +82,7 @@ export function RankedBarChart({
   const ticks = axisTicks(top);
 
   const layout = {
-    '--gutter': `${GUTTER}px`,
+    '--gutter': gutter,
     '--gap': `${GAP}px`,
   } as CSSProperties;
 
@@ -120,14 +132,14 @@ export function RankedBarChart({
                 {row.href ? (
                   <Link
                     to={row.href}
-                    className="truncate text-right text-xs text-foreground hover:underline"
+                    className="break-words text-right text-xs text-foreground hover:underline"
                     title={row.title ?? row.label}
                   >
                     {row.label}
                   </Link>
                 ) : (
                   <span
-                    className="truncate text-right text-xs text-foreground"
+                    className="break-words text-right text-xs text-foreground"
                     title={row.title ?? row.label}
                   >
                     {row.label}

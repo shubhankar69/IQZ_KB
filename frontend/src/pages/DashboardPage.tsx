@@ -17,7 +17,7 @@ import { ChartFrame, seriesColor, type ChartSeries } from '../components/charts/
 import { LineChart } from '../components/charts/LineChart';
 import { BarChart } from '../components/charts/BarChart';
 import { RankedBarChart } from '../components/charts/RankedBarChart';
-import { formatBucketLabel, formatCompact, formatPercent } from '../lib/format';
+import { firstWords, formatBucketLabel, formatCompact, formatPercent } from '../lib/format';
 
 /**
  * The dashboard.
@@ -404,13 +404,21 @@ export function DashboardPage() {
               ]),
             }}
           >
-            <BarChart
+            {/*
+              The names here are sentences, not names, so the column
+              of them is wide and each title is cut to its opening
+              words: the reader is reading the titles, and four words
+              of a title say what the article is about. The rest of
+              the title is in the hover and in the table.
+            */}
+            <RankedBarChart
               rows={(readership.data?.articles ?? []).slice(0, 10).map((entry) => ({
-                label: entry.title,
+                label: firstWords(entry.title),
                 value: entry.views,
                 href: `/articles/${entry.slug}`,
+                title: `${entry.title}: ${entry.views} ${entry.views === 1 ? 'read' : 'reads'}`,
               }))}
-              color="var(--color-chart-1)"
+              gutter="36%"
               emptyText="Nothing has been read yet."
             />
           </ChartFrame>

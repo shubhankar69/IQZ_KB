@@ -173,3 +173,22 @@ export function formatCompact(value: number): string {
 
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
+
+/**
+ * The opening of a title, cut to a few words.
+ *
+ * An article title is a sentence, and a sentence does not fit in the
+ * column of names of a chart. Four words say what the article is
+ * about, and the rest of the title is still there in the hover and in
+ * the table.
+ *
+ * A title of four words or fewer is left whole: it is already short
+ * enough, and cutting it would say less than it does.
+ */
+export function firstWords(text: string, count = 4): string {
+  const words = text.trim().split(/\s+/).filter((word) => word.length > 0);
+
+  if (words.length <= count) return text.trim();
+
+  return `${words.slice(0, count).join(' ')}…`;
+}

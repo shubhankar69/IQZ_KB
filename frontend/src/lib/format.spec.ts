@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTime, formatRelative } from './format';
+import { firstWords, formatDateTime, formatRelative } from './format';
 
 /**
  * The relative dates.
@@ -59,5 +59,25 @@ describe('a date and a time', () => {
   it('has nothing to say about nothing', () => {
     expect(formatDateTime(null)).toBe('None');
     expect(formatDateTime('not a date')).toBe('None');
+  });
+});
+
+describe('the opening of a title', () => {
+  it('keeps four words', () => {
+    expect(firstWords('PDF export times out after 30 seconds for documents')).toBe(
+      'PDF export times out…',
+    );
+  });
+
+  it('leaves a short title whole', () => {
+    expect(firstWords('Access token rejected')).toBe('Access token rejected');
+  });
+
+  it('takes the number of words it is given', () => {
+    expect(firstWords('PDF export times out after 30 seconds', 2)).toBe('PDF export…');
+  });
+
+  it('says nothing about nothing', () => {
+    expect(firstWords('   ')).toBe('');
   });
 });
