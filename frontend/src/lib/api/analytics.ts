@@ -45,8 +45,8 @@ export const analyticsApi = {
   timeseries: (range: DashboardRange, bucket: DashboardBucket) =>
     get<DashboardTimeseries>('/dashboard/timeseries', { range, bucket }),
 
-  /** The articles people read. */
-  readership: () => get<DashboardReadership>('/dashboard/readership'),
+  /** The articles people read, over the window. */
+  readership: (range: DashboardRange) => get<DashboardReadership>('/dashboard/readership', { range }),
 
   /** The people who published the most articles, over the window. */
   contributors: (range: DashboardRange, bucket: DashboardBucket) =>

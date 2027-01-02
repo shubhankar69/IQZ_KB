@@ -1239,7 +1239,10 @@ export class DashboardReadershipEntryDto implements DashboardReadershipEntry {
   @ApiProperty({ description: 'The article\'s title.', example: 'Connection pool exhausted' })
   title!: string;
 
-  @ApiProperty({ description: 'How many times it has been read.', example: 92 })
+  @ApiProperty({
+    description: 'How many times it has been read inside the window.',
+    example: 27,
+  })
   views!: number;
 
   @ApiProperty({
@@ -1260,10 +1263,16 @@ export class DashboardReadershipEntryDto implements DashboardReadershipEntry {
  * The articles people read.
  */
 export class DashboardReadershipDto implements DashboardReadership {
-  @ApiProperty({ description: 'The reads across the articles in circulation.', example: 480 })
+  @ApiProperty({
+    description: 'The reads inside the window, across the articles in circulation.',
+    example: 110,
+  })
   totalViews!: number;
 
-  @ApiProperty({ description: 'The articles, most read first.', type: [DashboardReadershipEntryDto] })
+  @ApiProperty({
+    description: 'The articles read inside the window, most read first.',
+    type: [DashboardReadershipEntryDto],
+  })
   articles!: DashboardReadershipEntry[];
 }
 

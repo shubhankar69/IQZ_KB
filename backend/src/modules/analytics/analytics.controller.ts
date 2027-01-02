@@ -179,8 +179,15 @@ export class AnalyticsController {
   @ApiOperation({
     summary: 'The articles people read',
     description:
-      'The articles in circulation, most read first, with the share ' +
-      'of verdicts that said each fix worked.',
+      'The articles read inside the window, most read first, with the ' +
+      'share of verdicts that said each fix worked.',
+  })
+  @ApiQuery({
+    name: 'range',
+    required: false,
+    description: 'The window the reads are counted over. Defaults to 30 days.',
+    enum: DASHBOARD_RANGES,
+    example: '30d',
   })
   @ApiQuery({
     name: 'limit',
@@ -194,8 +201,12 @@ export class AnalyticsController {
   @ApiOkResponse({ description: 'The articles, most read first.', type: DashboardReadershipDto })
   @UnauthorizedResponse()
   @InternalServerErrorResponse()
-  async readership(@CurrentUser() user: AuthenticatedUser, @Query('limit') limit?: string) {
-    return this.dashboard.readership(user, limitParam(limit));
+  async readership(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('range') range?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.dashboard.readership(user, this.range(range), limitParam(limit));
   }
 
   @Get('article-health')

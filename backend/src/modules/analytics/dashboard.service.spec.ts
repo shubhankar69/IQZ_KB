@@ -290,7 +290,7 @@ describe('the readership', () => {
       ],
     });
 
-    const readership = await service.readership(admin, 10);
+    const readership = await service.readership(admin, '30d', 10);
 
     expect(readership.totalViews).toBe(480);
     expect(readership.articles[0]!.slug).toBe('hikari-pool-exhausted');
@@ -318,7 +318,7 @@ describe('the readership', () => {
       ],
     });
 
-    const readership = await service.readership(admin, 10);
+    const readership = await service.readership(admin, '30d', 10);
 
     expect(readership.articles[0]!.verificationRate).toBeNull();
   });

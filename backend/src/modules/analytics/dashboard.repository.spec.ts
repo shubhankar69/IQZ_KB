@@ -207,20 +207,36 @@ describe('the contributors statement', () => {
 });
 
 describe('the readership statement', () => {
-  it('lists the articles in circulation, most read first', async () => {
+  it('lists the articles read inside the window, most read first', async () => {
     const { db, statementAbout } = recording();
 
-    await new DashboardRepository(db).readership(admin, 10);
+    await new DashboardRepository(db).readership(admin, from, 10);
 
     const sql = statementAbout('articles').sql;
 
-    expect(sql).toContain('ORDER BY a.view_count DESC');
+    expect(sql).toContain('ORDER BY reads.views DESC');
+  });
+
+  /**
+   * The reads are counted from the recorded views inside the window,
+   * not from the counter the article carries: the counter is the
+   * reads of the article's whole life.
+   */
+  it('counts the reads inside the window', async () => {
+    const { db, statementAbout } = recording();
+
+    await new DashboardRepository(db).readership(admin, from, 10);
+
+    const sql = statementAbout('articles').sql;
+
+    expect(sql).toContain('FROM article_views');
+    expect(sql).toContain('created_at >=');
   });
 
   it('carries the share of verdicts that said the fix worked', async () => {
     const { db, statementAbout } = recording();
 
-    await new DashboardRepository(db).readership(admin, 10);
+    await new DashboardRepository(db).readership(admin, from, 10);
 
     expect(statementAbout('articles').sql).toContain("v.outcome = 'worked'::verification_outcome");
   });

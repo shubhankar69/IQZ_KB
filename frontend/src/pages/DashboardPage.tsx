@@ -88,8 +88,8 @@ export function DashboardPage() {
   });
 
   const readership = useQuery({
-    queryKey: queryKeys.dashboardReadership(),
-    queryFn: () => api.readership(),
+    queryKey: queryKeys.dashboardReadership(range),
+    queryFn: () => api.readership(range),
   });
 
   const contributors = useQuery({
@@ -300,7 +300,7 @@ export function DashboardPage() {
           <ChartFrame
             title="Most read"
             loading={readership.isLoading}
-            description="the articles in circulation"
+            description={`what was read, ${rangeLabel}`}
             table={{
               columns: ['Article', 'Reads', 'Confirmed'],
               rows: (readership.data?.articles ?? []).map((entry) => [

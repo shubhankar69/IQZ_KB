@@ -349,14 +349,24 @@ export class DashboardRepository {
   /**
    * The articles people read, most read first.
    *
-   * The view count is the one the article carries, so it is the count
-   * of the reads that were recorded. The verification rate is beside it
-   * because a popular article whose fix nobody has confirmed is the
-   * most expensive kind of popular: it is read by everybody and it is
-   * wrong.
+   * The reads are the ones inside the window, counted from the
+   * recorded views rather than from the counter the article carries:
+   * the counter is the reads of the article's whole life, and a card
+   * that answers "what is being read now" cannot answer it with a
+   * lifetime.
+   *
+   * Only the articles read inside the window are here. An article
+   * nobody read in it has nothing to say about what is being read.
+   *
+   * The verification rate is beside it because a popular article
+   * whose fix nobody has confirmed is the most expensive kind of
+   * popular: it is read by everybody and it is wrong. It is the
+   * article's own rate rather than the window's, because it is a
+   * fact about the fix and not about the reads.
    */
   async readership(
     user: AuthenticatedUser,
+    from: Date,
     limit: number,
   ): Promise<{ total: number; articles: DashboardReadershipRow[] }> {
     const scope = articleClause(user, 'a');
@@ -367,7 +377,7 @@ export class DashboardRepository {
         SELECT
           a.slug,
           a.title,
-          a.view_count::int AS views,
+          reads.views::int AS views,
           a.updated_at,
           (
             SELECT count(*) FILTER (WHERE v.outcome = 'worked'::verification_outcome)::float
@@ -375,13 +385,20 @@ export class DashboardRepository {
             FROM verifications v
             WHERE v.article_id = a.id AND v.deleted_at IS NULL
           ) AS verification_rate,
-          coalesce(sum(a.view_count) OVER (), 0)::int AS total
+          coalesce(sum(reads.views) OVER (), 0)::int AS total
         FROM articles a
+        JOIN (
+          SELECT article_id, count(*)::int AS views
+            FROM article_views
+           WHERE deleted_at IS NULL
+             AND created_at >= ${from}
+           GROUP BY article_id
+        ) reads ON reads.article_id = a.id
         WHERE a.deleted_at IS NULL
           AND a.status IN ('published'::article_status, 'outdated'::article_status)
           AND ${scope}
           AND ${secret}
-        ORDER BY a.view_count DESC, a.updated_at DESC
+        ORDER BY reads.views DESC, a.updated_at DESC
         LIMIT ${limit}
       `,
     );

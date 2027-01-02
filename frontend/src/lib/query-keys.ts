@@ -128,8 +128,8 @@ export const queryKeys = {
     bucket,
   ],
 
-  /** The articles people read. */
-  dashboardReadership: (): QueryKey => ['dashboard', 'readership'],
+  /** The articles people read, over the window. */
+  dashboardReadership: (range: string): QueryKey => ['dashboard', 'readership', range],
 
   /** The people who published the most articles, over the window. */
   dashboardContributors: (range: string, bucket: string): QueryKey => [

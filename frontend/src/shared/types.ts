@@ -657,6 +657,7 @@ export interface DashboardVerifications {
 export interface DashboardReadershipEntry {
   slug: string;
   title: string;
+  /** How many times it was read inside the window. */
   views: number;
   /** The share of verdicts that said the fix worked. Null when nobody said. */
   verificationRate: number | null;

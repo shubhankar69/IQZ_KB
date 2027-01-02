@@ -227,10 +227,17 @@ export class DashboardService {
   }
 
   /**
-   * The articles people read.
+   * The articles people read, over the window.
    */
-  async readership(user: AuthenticatedUser, limit: number): Promise<DashboardReadership> {
-    const { total, articles } = await this.dashboard.readership(user, limit);
+  async readership(
+    user: AuthenticatedUser,
+    range: DashboardRange,
+    limit: number,
+  ): Promise<DashboardReadership> {
+    const window = RANGES[range];
+    const from = new Date(Date.now() - window.days * 86_400_000);
+
+    const { total, articles } = await this.dashboard.readership(user, from, limit);
 
     await this.recordAdminRead(user, '/api/dashboard/readership');
 
