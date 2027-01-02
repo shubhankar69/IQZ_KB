@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import {
   canContribute,
@@ -18,6 +18,8 @@ import { setShareToken } from '../lib/share-token';
 import { clientName, projectName, useProjects } from '../lib/queries/use-taxonomy';
 import { daysSince, formatDate } from '../lib/format';
 import { useIsReading, useReadingMode } from '../lib/reading-mode';
+import { useShortcutCommand } from '../lib/shortcuts';
+import { publishNotice } from '../lib/notice-bus';
 import { cn } from '../lib/cn';
 import { errorMessage, isNotFound } from '../lib/errors';
 import { EmptyState, NotFoundPanel } from '../components/EmptyState';
@@ -45,6 +47,7 @@ export function ArticlePage() {
   const { slug = '' } = useParams();
   const { user, clients } = useSession();
   const location = useLocation();
+  const navigate = useNavigate();
 
   /**
    * The share link this page was opened with, if it was.
@@ -152,6 +155,59 @@ export function ArticlePage() {
    * they could not have been asked for before it arrived in any case.
    */
   const readableId = isDraft ? undefined : article.data?.id;
+
+  /**
+   * Whether this reader may revise this article.
+   *
+   * The question is asked of the article that is on screen rather than
+   * of the one that was on screen when the page was drawn, because the
+   * article arrives after the page does.
+   */
+  const mayRevise = () => {
+    const current = article.data;
+
+    if (!current) return false;
+
+    return canContribute(user?.role) && canEditArticle(user?.role, user?.id, current.authorId);
+  };
+
+  /**
+   * The link to this article, for a reader who wants to send it to
+   * somebody.
+   */
+  useShortcutCommand({
+    id: 'article.copy-link',
+    keys: ['c'],
+    description: 'Copy the link to the article',
+    group: 'Reading',
+    where: 'on an article',
+    run: () => {
+      const link = `${window.location.origin}/articles/${slug}`;
+
+      void navigator.clipboard.writeText(link).then(
+        () => publishNotice('Link copied'),
+        () => publishNotice('Could not reach the clipboard. Copy the address by hand.'),
+      );
+    },
+  });
+
+  /**
+   * Revising the article.
+   *
+   * The same rule the Edit button follows: an author may revise their
+   * own article and a curator may revise anybody's. A reader who may
+   * not is not offered the key either, and the sheet says where it
+   * applies.
+   */
+  useShortcutCommand({
+    id: 'article.edit',
+    keys: ['e'],
+    description: 'Edit the article',
+    group: 'Writing',
+    where: 'on an article you may revise',
+    when: () => mayRevise(),
+    run: () => navigate(`/articles/${slug}/edit`),
+  });
 
   /**
    * The revision history, which is keyed by the slug and so could be

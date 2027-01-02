@@ -1,9 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { isArticlePath, useReadingMode } from '../lib/reading-mode';
-import { clearResultCursor, moveResultCursor } from '../lib/result-cursor';
-import { useSearchFocus } from '../lib/search-focus';
-import { useShortcutSheet } from '../lib/shortcuts';
+import { useReadingMode } from '../lib/reading-mode';
+import { clearResultCursor } from '../lib/result-cursor';
+import { useNavDrawer } from '../lib/nav-drawer';
+import { useSession } from '../lib/auth';
+import {
+  commandApplies,
+  SHELL_COMMANDS,
+  useCommands,
+  useShortcutSheet,
+  type ShortcutCommand,
+  type ShortcutContext,
+} from '../lib/shortcuts';
+import type { Theme } from '../lib/theme';
 
 /**
  * Whether the key was pressed while the reader was typing.
@@ -22,6 +31,28 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 /**
+ * How long a prefix waits for the key that completes it.
+ *
+ * Long enough for a reader to find the second key, short enough that a
+ * reader who pressed `g` and then thought about it does not find the
+ * next key swallowed.
+ */
+const PREFIX_TIMEOUT = 1500;
+
+/**
+ * The keys of a command, split into the modifiers and the key itself.
+ *
+ * "Ctrl+s" is the Ctrl modifier and the `s` key. "g d" is no modifier
+ * and a sequence of two keys.
+ */
+function splitKeys(keys: string): { modifiers: string[]; key: string } {
+  const parts = keys.split('+');
+  const key = parts.pop() ?? '';
+
+  return { modifiers: parts, key };
+}
+
+/**
  * The keyboard.
  *
  * One handler on the document, rather than a handler on every part of
@@ -32,30 +63,151 @@ function isTyping(target: EventTarget | null): boolean {
  * The handler sits outside the tree because the keys are global: `/`
  * from an article has to reach the search page, which is not mounted
  * yet at the moment the key is pressed.
+ *
+ * The list of commands is in the shortcuts module, and the sheet reads
+ * the same list, so a shortcut that is shown is a shortcut that works.
  */
-export function useKeyboardShortcuts(): void {
+export function useKeyboardShortcuts(options: {
+  /** The theme the reader has chosen. */
+  theme: Theme;
+  /** The theme the reader chooses next. */
+  setTheme: (theme: Theme) => void;
+}): void {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { user } = useSession();
   const toggleReading = useReadingMode((state) => state.toggle);
+  const registered = useCommands((state) => state.commands);
+
+  const { theme, setTheme } = options;
+
+  /**
+   * Every command the reader could use right now.
+   *
+   * The shell's own, and the ones the pages on screen have added.
+   */
+  const commands = useMemo<ShortcutCommand[]>(
+    () => [...SHELL_COMMANDS, ...registered],
+    [registered],
+  );
+
+  /**
+   * The keys that arm a sequence rather than doing something.
+   *
+   * They are read off the commands rather than written down, so a
+   * command with a sequence in it is answered by the sequence.
+   */
+  const prefixes = useMemo(() => {
+    const found = new Set<string>();
+
+    for (const command of commands) {
+      for (const keys of command.keys) {
+        const [first, ...rest] = keys.split(' ');
+
+        if (rest.length > 0 && first) found.add(first);
+      }
+    }
+
+    return found;
+  }, [commands]);
+
+  /**
+   * The prefix waiting for the key that completes it.
+   */
+  const pending = useRef<string | null>(null);
+  const timer = useRef<number | null>(null);
+
+  /**
+   * The scope every command is judged against.
+   *
+   * The role is part of it, because what a reader may do is a fact
+   * about who they are: a viewer has no drafts to go to and a curator
+   * has an admin console.
+   */
+  const scope = useMemo(
+    () => ({ pathname, role: user?.role }),
+    [pathname, user?.role],
+  );
 
   useEffect(() => {
+    /**
+     * The prefix is forgotten.
+     *
+     * Either the sequence was completed or it was not, and either way
+     * the next key is a plain key again.
+     */
+    function forgetPrefix() {
+      pending.current = null;
+
+      if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
+    }
+
+    /**
+     * The command a key answers.
+     *
+     * A key with a modifier is answered only by a command that names
+     * the same modifier, and a key without one only by a command that
+     * names none: the browser's own shortcuts are the reader's, and
+     * the app takes them only where it has said it will.
+     */
+    function findCommand(key: string, modifiers: string[]): ShortcutCommand | undefined {
+      return commands.find((command) =>
+        command.keys.some((keys) => {
+          const parts = splitKeys(keys);
+
+          if (parts.modifiers.length === 0) {
+            return modifiers.length === 0 && parts.key === key;
+          }
+
+          return (
+            parts.modifiers.length === modifiers.length &&
+            parts.modifiers.every((modifier, index) => modifier === modifiers[index]) &&
+            parts.key === key
+          );
+        }),
+      );
+    }
+
+    /**
+     * The command a sequence answers.
+     */
+    function findSequence(sequence: string): ShortcutCommand | undefined {
+      return commands.find((command) => command.keys.includes(sequence));
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
 
-      /**
-       * The browser's own shortcuts are left alone.
-       *
-       * Ctrl-K, Ctrl-J and the rest are the reader's, and a web app
-       * that takes them is a web app that gets in the way.
-       */
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-
       const key = event.key;
 
+      /**
+       * Escape has a ladder of jobs, and it takes them in order.
+       *
+       * The browser's own answer to Escape is left alone wherever the
+       * app is not the one answering: a reader who is in a field the
+       * app knows nothing about keeps the browser's behaviour.
+       */
       if (key === 'Escape') {
+        forgetPrefix();
+
         if (useShortcutSheet.getState().open) {
           event.preventDefault();
           useShortcutSheet.getState().hide();
+          return;
+        }
+
+        /**
+         * The drawer on a narrow screen.
+         *
+         * It covers the page, so Escape is the way out of it that
+         * needs no aiming.
+         */
+        if (useNavDrawer.getState().open) {
+          event.preventDefault();
+          useNavDrawer.getState().hide();
           return;
         }
 
@@ -86,52 +238,95 @@ export function useKeyboardShortcuts(): void {
         return;
       }
 
+      const modifiers: string[] = [];
+
+      if (event.ctrlKey) modifiers.push('Ctrl');
+      if (event.metaKey) modifiers.push('Meta');
+      if (event.altKey) modifiers.push('Alt');
+
+      /**
+       * The context a command is given when it runs.
+       */
+      const context: ShortcutContext = {
+        pathname,
+        role: scope.role,
+        navigate,
+        toggleReading,
+        theme,
+        setTheme,
+      };
+
+      /**
+       * A modifier combination is the app's only where the app has a
+       * command for it. Everywhere else the browser keeps it.
+       *
+       * This is asked before the fields are, because a field does not
+       * own a modified key: the reader is typing in the editor and the
+       * browser's own answer to Ctrl+S, which is to save the page as
+       * a file, is not the answer anybody wants there.
+       */
+      if (modifiers.length > 0) {
+        const command = findCommand(key, modifiers);
+
+        if (command && commandApplies(command, scope)) {
+          event.preventDefault();
+          command.run(context);
+        }
+
+        return;
+      }
+
       if (isTyping(event.target)) return;
 
-      switch (key) {
-        case '/':
-          event.preventDefault();
+      /**
+       * The second key of a sequence.
+       *
+       * A key that completes nothing is not swallowed: it is the key
+       * it would have been, and the reader who pressed `g` by mistake
+       * does not lose the `j` they meant to press.
+       */
+      if (pending.current) {
+        const sequence = `${pending.current} ${key}`;
+        const command = findSequence(sequence);
 
-          /**
-           * The search page is only visited if the reader is not on it.
-           *
-           * Navigating to it again would drop the query from the URL, so
-           * a reader who pressed `/` to go back to the box they had
-           * searched in would find their results gone.
-           */
-          if (pathname !== '/search') navigate('/search');
+        forgetPrefix();
 
-          useSearchFocus.getState().request();
-          break;
+        if (command) {
+          if (commandApplies(command, scope)) {
+            event.preventDefault();
+            command.run(context);
+          }
 
-        case 'j':
-          event.preventDefault();
-          moveResultCursor(1);
-          break;
+          return;
+        }
+      }
 
-        case 'k':
-          event.preventDefault();
-          moveResultCursor(-1);
-          break;
+      /**
+       * The first key of a sequence.
+       */
+      if (prefixes.has(key)) {
+        event.preventDefault();
+        pending.current = key;
 
-        case 'r':
-          // Reading mode is a way of reading an article. On any other
-          // page there is nothing for it to read, so the key does
-          // nothing there rather than setting a preference the reader
-          // did not ask for.
-          if (!isArticlePath(pathname)) return;
-          event.preventDefault();
-          toggleReading();
-          break;
+        if (timer.current !== null) window.clearTimeout(timer.current);
 
-        case '?':
-          event.preventDefault();
-          useShortcutSheet.getState().toggle();
-          break;
+        timer.current = window.setTimeout(forgetPrefix, PREFIX_TIMEOUT);
+        return;
+      }
+
+      const command = findCommand(key, []);
+
+      if (command && commandApplies(command, scope)) {
+        event.preventDefault();
+        command.run(context);
       }
     }
 
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [navigate, pathname, toggleReading]);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, [commands, navigate, pathname, prefixes, scope, setTheme, theme, toggleReading]);
 }

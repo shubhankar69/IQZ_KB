@@ -1,14 +1,15 @@
-import { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { CircleAlert, FileText, Keyboard, LayoutDashboard, Library, LogOut, Menu, Monitor, Moon, PenLine, Search, Settings, Sun, X, type LucideIcon } from 'lucide-react';
 import { canContribute, canCurate, type Role } from '../shared';
 import { useSession } from '../lib/auth';
 import { useAllArticles } from '../lib/queries/use-article';
 import { useIsReading } from '../lib/reading-mode';
+import { useNavDrawer } from '../lib/nav-drawer';
 import { useShortcutSheet } from '../lib/shortcuts';
 import { useTheme, type Theme } from '../lib/theme';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ShortcutsDialog } from './ShortcutsDialog';
+import { NoticeToast } from './NoticeToast';
 import { Spinner } from './ui/spinner';
 import { cn } from '../lib/cn';
 import markUrl from '../assets/iqz-mark.svg?url';
@@ -160,9 +161,20 @@ function initials(name?: string): string {
 export function Layout() {
   const { user, loading, logout } = useSession();
   const { theme, setTheme } = useTheme();
-  const [navOpen, setNavOpen] = useState(false);
   const reading = useIsReading();
   const showShortcuts = useShortcutSheet((state) => state.show);
+
+  /**
+   * The navigation drawer on a narrow screen.
+   *
+   * It is in a store rather than in a piece of state here because the
+   * keyboard has to be able to close it: Escape is handled outside the
+   * tree, on the document, and a flag in this component could not be
+   * closed from there.
+   */
+  const navOpen = useNavDrawer((state) => state.open);
+  const openNav = useNavDrawer((state) => state.show);
+  const closeNav = useNavDrawer((state) => state.hide);
 
   /**
    * The keyboard belongs to the shell rather than to a page.
@@ -170,8 +182,12 @@ export function Layout() {
    * The same keys mean the same thing wherever the reader is: `/` is
    * the search box in an article as well as on the search page, and `?`
    * is the shortcut sheet in the admin console as well as in a draft.
+   *
+   * The theme is handed to it because the theme lives here, and a
+   * command that changes it needs the choice the reader has already
+   * made.
    */
-  useKeyboardShortcuts();
+  useKeyboardShortcuts({ theme, setTheme });
 
   const canWrite = canContribute(user?.role);
   const drafts = useAllArticles(['draft'], canWrite);
@@ -189,8 +205,6 @@ export function Layout() {
     ...NAV_GROUPS,
     ...(contribute.length > 0 ? [{ label: 'Contribute', items: contribute }] : []),
   ];
-
-  const closeNav = () => setNavOpen(false);
 
   if (loading) {
     return (
@@ -247,7 +261,7 @@ export function Layout() {
         )}
       >
         <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-4">
-          <Link to="/" className="flex items-center gap-2.5" onClick={() => setNavOpen(false)}>
+          <Link to="/" className="flex items-center gap-2.5" onClick={closeNav}>
             <img
               src={markUrl}
               alt="IQZ"
@@ -261,7 +275,7 @@ export function Layout() {
           </Link>
           <button
             type="button"
-            onClick={() => setNavOpen(false)}
+            onClick={closeNav}
             className="ml-auto text-sidebar-muted hover:text-white lg:hidden"
             aria-label="Close navigation"
           >
@@ -370,7 +384,7 @@ export function Layout() {
       {!reading && navOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/50 lg:hidden"
-          onClick={() => setNavOpen(false)}
+          onClick={closeNav}
           aria-hidden="true"
         />
       )}
@@ -400,7 +414,7 @@ export function Layout() {
             {!reading && (
               <button
                 type="button"
-                onClick={() => setNavOpen(true)}
+                onClick={openNav}
                 className="mb-3 rounded-control p-1.5 text-muted-foreground transition-colors duration-100 hover:bg-muted hover:text-foreground lg:hidden"
                 aria-label="Open navigation"
               >
@@ -419,6 +433,7 @@ export function Layout() {
         not.
       */}
       <ShortcutsDialog />
+      <NoticeToast />
     </div>
   );
 }

@@ -289,20 +289,40 @@ rest on the colour alone.
 ### Keyboard shortcuts
 
 The app is meant to be driven from the keyboard rather than the mouse.
-Press `?` for the sheet at any time.
+Press `?` for the sheet at any time. The sheet says which of the keys
+work on the page you are on: the ones that do not are dimmed and say
+where they do work.
 
 | Key | What it does |
 |---|---|
 | `/` | Jump to the search box |
 | `j` / `k` | Move through the results |
 | `Enter` | Open the selected result |
+| `g` then `d` | Go to the dashboard |
+| `g` then `s` | Go to the search |
+| `g` then `b` | Go to the browse tree |
+| `g` then `u` | Go to the unmet demand |
+| `g` then `r` | Go to your drafts |
+| `g` then `w` | Write an article |
+| `g` then `a` | Go to the admin console |
 | `r` | Turn reading mode on or off, on an article |
+| `c` | Copy the link to the article, on an article |
+| `e` | Edit the article, on an article you may revise |
+| `Ctrl+s` | Save the draft, in the editor |
+| `Ctrl+Enter` | Publish, in the editor |
+| `t` | Change the theme |
 | `?` | Show the shortcut sheet |
-| `Esc` | Leave a field, close the sheet, or clear the selection |
+| `Esc` | Leave a field, close the sheet, close the drawer, or clear the selection |
 
 The shortcuts stand down while you are typing in a field, so a `j` in an
 error message stays an `j`. Press `Esc` to hand the keyboard back to the
-page.
+page. A key with a modifier is the app's only where the app has said it
+will be: `Ctrl+s` saves the draft in the editor and is the browser's
+everywhere else.
+
+The two-key navigation waits a moment for the second key and gives up
+if it does not come. A key that completes nothing is not swallowed, so
+a `g` pressed by mistake does not cost you the `j` you meant.
 
 Submitting a search puts the cursor on the first result, so `j`, `k` and
 `Enter` work straight away.

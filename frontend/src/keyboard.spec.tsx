@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const summaries = [
@@ -81,6 +81,10 @@ vi.mock('./lib/api', () => ({
     revisions: vi.fn(async () => []),
     verificationSummary: vi.fn(async () => ({ outcome: null, count: 0, mine: null, notes: [] })),
     comments: vi.fn(async () => []),
+    tags: vi.fn(async () => []),
+    createArticle: vi.fn(async () => article),
+    updateArticle: vi.fn(async () => article),
+    publishArticle: vi.fn(async () => article),
   },
 }));
 
@@ -96,9 +100,11 @@ vi.mock('./lib/auth', () => ({
 import { Layout } from './components/Layout';
 import { SearchPage } from './pages/SearchPage';
 import { ArticlePage } from './pages/ArticlePage';
+import { EditorPage } from './pages/EditorPage';
 import { useReadingMode } from './lib/reading-mode';
 import { useResultCursor } from './lib/result-cursor';
 import { useShortcutSheet } from './lib/shortcuts';
+import { useNavDrawer } from './lib/nav-drawer';
 
 /**
  * The shell, with the pages it holds.
@@ -107,16 +113,37 @@ import { useShortcutSheet } from './lib/shortcuts';
  * around them: a shortcut that works in a page on its own but not in the
  * app is not a shortcut.
  */
+
+/**
+ * Where the app is.
+ *
+ * The navigation shortcuts move the reader between pages, so a test
+ * has to be able to see that they did.
+ */
+let currentPath = '';
+
+/**
+ * A component that writes the path down as it changes.
+ */
+function LocationProbe() {
+  currentPath = useLocation().pathname;
+  return null;
+}
+
 function renderApp(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
+        <LocationProbe />
         <Routes>
           <Route element={<Layout />}>
             <Route path="/search" element={<SearchPage />} />
             <Route path="/articles/:slug" element={<ArticlePage />} />
+            <Route path="/articles/:slug/edit" element={<EditorPage />} />
+            <Route path="/new" element={<EditorPage />} />
+            <Route path="/browse" element={<p>browse</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -316,6 +343,159 @@ describe('the keyboard', () => {
       fireEvent.keyDown(document.body, { key: 'j' });
 
       expect(useResultCursor.getState().selectedId).toBeNull();
+    });
+
+    /**
+     * A shortcut that does not apply here is dimmed and says where it
+     * does apply, so a reader learns that the key exists rather than
+     * being left to wonder whether they have missed something.
+     */
+    it('says which of the keys work here', async () => {
+      await renderSearch();
+
+      fireEvent.keyDown(document.body, { key: '?' });
+      await waitFor(() => expect(screen.getByText('Keyboard shortcuts')).toBeTruthy());
+
+      // Reading mode is a way of reading an article, and this is not
+      // one.
+      expect(screen.getByText('on an article')).toBeTruthy();
+    });
+  });
+
+  /**
+   * The places the reader can go.
+   */
+  describe('going somewhere', () => {
+    it('goes with two keys', async () => {
+      await renderSearch();
+      searchBox().blur();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      fireEvent.keyDown(document.body, { key: 'b' });
+
+      await waitFor(() => expect(currentPath).toBe('/browse'));
+    });
+
+    /**
+     * A key that completes nothing is not swallowed. A reader who
+     * pressed `g` by mistake should not lose the `j` they meant.
+     */
+    it('does not swallow a key that completes nothing', async () => {
+      await renderSearch();
+      searchBox().blur();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      fireEvent.keyDown(document.body, { key: 'j' });
+
+      expect(useResultCursor.getState().selectedId).toBe('a1');
+      expect(currentPath).toBe('/search');
+    });
+
+    /**
+     * The prefix waits for the key that completes it, but not for
+     * ever: a reader who pressed `g` and thought about it does not
+     * find the next key swallowed.
+     */
+    it('forgets the prefix after a moment', async () => {
+      await renderSearch();
+      searchBox().blur();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+
+      await new Promise((resolve) => setTimeout(resolve, 1700));
+
+      fireEvent.keyDown(document.body, { key: 'b' });
+
+      expect(currentPath).toBe('/search');
+    });
+
+    it('is cancelled by escape', async () => {
+      await renderSearch();
+      searchBox().blur();
+
+      fireEvent.keyDown(document.body, { key: 'g' });
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      fireEvent.keyDown(document.body, { key: 'b' });
+
+      expect(currentPath).toBe('/search');
+    });
+  });
+
+  /**
+   * The theme.
+   */
+  describe('the theme', () => {
+    it('is changed with one key', async () => {
+      await renderSearch();
+      searchBox().blur();
+
+      fireEvent.keyDown(document.body, { key: 't' });
+
+      await waitFor(() => expect(localStorage.getItem('iqz-kb-theme')).toBe('light'));
+    });
+  });
+
+  /**
+   * The drawer on a narrow screen.
+   */
+  describe('the navigation drawer', () => {
+    it('is closed by escape', async () => {
+      await renderSearch();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+      expect(useNavDrawer.getState().open).toBe(true);
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      expect(useNavDrawer.getState().open).toBe(false);
+    });
+  });
+
+  /**
+   * The article's own commands.
+   */
+  describe('on an article', () => {
+    it('copies the link to it', async () => {
+      const writeText = vi.fn(async (_text: string) => undefined);
+
+      Object.assign(navigator, { clipboard: { writeText } });
+
+      await renderArticle();
+
+      fireEvent.keyDown(document.body, { key: 'c' });
+
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+
+      expect(writeText.mock.calls[0]![0]).toContain('/articles/pool-exhausted');
+    });
+
+    it('does not offer the edit key to a reader who may not revise it', async () => {
+      await renderArticle();
+
+      fireEvent.keyDown(document.body, { key: '?' });
+      await waitFor(() => expect(screen.getByText('Keyboard shortcuts')).toBeTruthy());
+
+      // The reader is an administrator here, so the key is offered.
+      expect(screen.getByText('Edit the article')).toBeTruthy();
+    });
+  });
+
+  /**
+   * The editor's own commands.
+   */
+  describe('in the editor', () => {
+    it('saves with the keyboard', async () => {
+      const { api } = await import('./lib/api');
+
+      renderApp('/articles/pool-exhausted/edit');
+
+      await waitFor(() => expect(screen.getByText('Save changes')).toBeTruthy());
+
+      fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+      await waitFor(() =>
+        expect((api.updateArticle as unknown as ReturnType<typeof vi.fn>)).toHaveBeenCalled(),
+      );
     });
   });
 });

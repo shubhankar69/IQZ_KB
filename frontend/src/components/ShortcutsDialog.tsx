@@ -1,7 +1,17 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { SHORTCUTS, SHORTCUT_GROUPS, useShortcutSheet } from '../lib/shortcuts';
+import { useSession } from '../lib/auth';
+import { cn } from '../lib/cn';
+import {
+  commandApplies,
+  SHELL_COMMANDS,
+  SHORTCUT_GROUPS,
+  useCommands,
+  useShortcutSheet,
+  type ShortcutCommand,
+} from '../lib/shortcuts';
 
 /**
  * The shortcut sheet.
@@ -13,12 +23,33 @@ import { SHORTCUTS, SHORTCUT_GROUPS, useShortcutSheet } from '../lib/shortcuts';
  * It is drawn over the app rather than in it: the reader is asking a
  * question about the app, not doing something in it, and the app
  * behind should stay where it was.
+ *
+ * It says which of the keys work here. A command that does not apply
+ * on this page is dimmed and says where it does apply, so a reader
+ * learns that the key exists rather than being left to wonder whether
+ * they have missed something. The list comes from the same place the
+ * handler reads, so a key that is shown here is a key that works.
  */
 export function ShortcutsDialog() {
   const open = useShortcutSheet((state) => state.open);
   const hide = useShortcutSheet((state) => state.hide);
+  const registered = useCommands((state) => state.commands);
+  const { pathname } = useLocation();
+  const { user } = useSession();
 
   const panelRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * Every command the reader could use, and whether it applies here.
+   */
+  const commands = useMemo(() => {
+    const scope = { pathname, role: user?.role };
+
+    return [...SHELL_COMMANDS, ...registered].map((command) => ({
+      command,
+      applies: commandApplies(command, scope),
+    }));
+  }, [pathname, registered, user?.role]);
 
   /**
    * Where the focus was before the sheet opened.
@@ -109,7 +140,7 @@ export function ShortcutsDialog() {
 
         <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
           {SHORTCUT_GROUPS.map((group) => {
-            const items = SHORTCUTS.filter((shortcut) => shortcut.group === group);
+            const items = commands.filter((entry) => entry.command.group === group);
             if (items.length === 0) return null;
 
             return (
@@ -117,18 +148,8 @@ export function ShortcutsDialog() {
                 <h3 className="micro-label mb-2">{group}</h3>
 
                 <dl className="space-y-1.5">
-                  {items.map((shortcut) => (
-                    <div
-                      key={shortcut.keys}
-                      className="flex items-center justify-between gap-4"
-                    >
-                      <dt className="text-[0.8125rem] text-foreground">{shortcut.description}</dt>
-                      <dd className="shrink-0">
-                        <kbd className="rounded-chip border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs text-foreground">
-                          {shortcut.keys}
-                        </kbd>
-                      </dd>
-                    </div>
+                  {items.map((entry) => (
+                    <ShortcutRow key={entry.command.id} entry={entry} />
                   ))}
                 </dl>
               </section>
@@ -143,5 +164,38 @@ export function ShortcutsDialog() {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * One row of the sheet.
+ *
+ * A command that does not apply here is dimmed and says where it does
+ * apply. It is still listed: a reader who has not found the key yet
+ * learns that it exists, and a reader who is on the wrong page learns
+ * where to go for it.
+ */
+function ShortcutRow({ entry }: { entry: { command: ShortcutCommand; applies: boolean } }) {
+  const { command, applies } = entry;
+
+  return (
+    <div className={cn('flex items-center justify-between gap-4', !applies && 'opacity-55')}>
+      <dt className="text-[0.8125rem] text-foreground">
+        {command.description}
+        {!applies && command.where && (
+          <span className="ml-1.5 text-2xs text-muted-foreground"> {command.where}</span>
+        )}
+      </dt>
+      <dd className="shrink-0">
+        {command.keys.map((keys) => (
+          <kbd
+            key={keys}
+            className="ml-1 rounded-chip border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs text-foreground first:ml-0"
+          >
+            {keys}
+          </kbd>
+        ))}
+      </dd>
+    </div>
   );
 }

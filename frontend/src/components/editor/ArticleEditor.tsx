@@ -16,6 +16,7 @@ import { api } from '../../lib/api';
 import { errorMessage } from '../../lib/errors';
 import { articleKeys, tagKeys } from '../../lib/query-keys';
 import { useArticleForm } from '../../hooks/useArticleForm';
+import { useShortcutCommand } from '../../lib/shortcuts';
 import { ArticleForm } from './ArticleForm';
 
 /**
@@ -199,6 +200,50 @@ export function ArticleEditor({
       canContribute(user?.role) &&
       canEditArticle(user?.role, user?.id, article.authorId)
     : canContribute(user?.role);
+
+  /**
+   * Saving, from the keyboard.
+   *
+   * The browser's own answer to Ctrl+S is to save the page as a file,
+   * which is not what a writer in the middle of an article means. So
+   * the editor takes the key, and only the editor: everywhere else it
+   * is the browser's.
+   *
+   * The command saves what the Save button saves, which means it saves
+   * nothing when the button is not offered: a form that is not ready
+   * to be saved is not saved by a key either.
+   */
+  useShortcutCommand({
+    id: 'editor.save',
+    keys: ['Ctrl+s'],
+    description: 'Save the draft',
+    group: 'Writing',
+    where: 'in the editor',
+    run: () => {
+      if (!form.canSubmit(isEdit)) return;
+
+      save.mutate({ publish: false });
+    },
+  });
+
+  /**
+   * Publishing, from the keyboard.
+   *
+   * It publishes exactly what the Publish button publishes, and it is
+   * offered when the button is: a revision of an article that is not a
+   * draft does not publish itself.
+   */
+  useShortcutCommand({
+    id: 'editor.publish',
+    keys: ['Ctrl+Enter'],
+    description: 'Publish the article',
+    group: 'Writing',
+    where: 'in the editor',
+    when: () => mayPublish,
+    run: () => {
+      save.mutate({ publish: true });
+    },
+  });
 
   return (
     <ArticleForm

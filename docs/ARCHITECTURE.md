@@ -1442,6 +1442,18 @@ declares its own `useQuery` re-declares the key, the stale time and the
 `enabled` condition, and those are exactly the things that have to agree
 across call sites.
 
+**Every shortcut is written down once**, in `lib/shortcuts.ts`. The
+sheet and the key handler read the same list, so a shortcut that is
+shown is a shortcut that works, and one that does not work here says
+where it does instead of being quietly left out. A shortcut is a
+*command* rather than a key: it may be answered by more than one key,
+and it may be answered by a key only on some pages. A page adds its own
+commands to the list while it is on screen, which is the only way a
+handler that lives on the document can reach a button that belongs to a
+page. A key with a modifier is the app's only where the app has said it
+will be: the browser's own shortcuts are the reader's, so Ctrl+S saves
+the draft in the editor and is the browser's everywhere else.
+
 **Derived state is derived, not synchronised.** The editor's
 classification follows the attribution; it is computed, not copied into
 state by an effect. The editor's form state is initialised from the
